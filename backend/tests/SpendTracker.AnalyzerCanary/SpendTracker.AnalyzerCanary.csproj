@@ -1,0 +1,12 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!--
+  SEC-3(a) analyzer canary. This project MUST FAIL to compile with RS0030 errors only.
+  It is deliberately not in SpendTracker.slnx; Sec3AnalyzerGuardTests builds it and checks the errors.
+  It has no project references, so building it never touches the real projects' outputs.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.RDSDataService" />
+    <PackageReference Include="MySqlConnector" />
+  </ItemGroup>
+</Project>

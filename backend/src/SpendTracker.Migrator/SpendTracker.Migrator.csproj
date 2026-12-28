@@ -1,0 +1,19 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SpendTracker.Data\SpendTracker.Data.csproj" />
+  </ItemGroup>
+
+  <!-- Migrations are embedded so the deployed migrator can only run the scripts it was built with. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Migrations\*.sql" LogicalName="migrations/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SpendTracker.Data.Tests" />
+  </ItemGroup>
+</Project>

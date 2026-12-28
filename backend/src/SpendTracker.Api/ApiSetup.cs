@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Amazon.RDSDataService;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.Options;
+using MySqlConnector;
+using SpendTracker.Api.Endpoints;
+using SpendTracker.Api.Security;
+using SpendTracker.Data;
+using SpendTracker.Data.Users;
+
+namespace SpendTracker.Api;
+
+internal static class ApiSetup
+{
+    public static IServiceCollection AddSpendTrackerApi(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.ConfigureHttpJsonOptions(static o => o.SerializerOptions.TypeInfoResolverChain.Insert(0, ApiJsonContext.Default));
+        services.AddProblemDetails();
+
+        // Origin verification: fail at startup, not per request, if the secret is missing or weak.
+        services.AddOptions<OriginVerifyOptions>()
+            .Configure(o => o.Secret = configuration["OriginVerify:Secret"] ?? string.Empty)
+            .Validate(static o => o.Secret.Length >= OriginVerifyOptions.MinimumSecretLength,
+                $"OriginVerify:Secret must be set and at least {OriginVerifyOptions.MinimumSecretLength} characters.")
+            .ValidateOnStart();
+
+        // Identity comes only from the API Gateway authorizer context (SEC-2).
+        services.AddSingleton<IAuthorizerClaimsSource, LambdaAuthorizerClaimsSource>();
+        services.AddAuthentication(AuthorizerAuthenticationHandler.SchemeName)
+            .AddScheme<AuthenticationSchemeOptions, AuthorizerAuthenticationHandler>(AuthorizerAuthenticationHandler.SchemeName, null);
+        services.AddSpendTrackerAuthorization();
+
+        services.AddSingleton(static _ => AboutResponseFactory.Create());
+        services.AddSingleton<ISqlExecutor>(static sp => CreateSqlExecutor(sp.GetRequiredService<IConfiguration>()));
+        services.AddSingleton<IUserDirectory, UserRepository>();
+        return services;
+    }
+
+    public static WebApplication UseSpendTrackerApi(this WebApplication app)
+    {
+        // Order matters: reject requests that didn't come through CloudFront before anything else runs.
+        app.UseMiddleware<OriginVerifyMiddleware>();
+        app.UseStatusCodePages();
+        app.UseRouting();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapSpendTrackerEndpoints();
+        return app;
+    }
+
+    private static ISqlExecutor CreateSqlExecutor(IConfiguration configuration)
+    {
+        var section = configuration.GetSection("Database");
+        return section["Provider"] switch
+        {
+            "DataApi" => new DataApiSqlExecutor(
+                new AmazonRDSDataServiceClient(),
+                new DataApiOptions(Required(section, "ResourceArn"), Required(section, "SecretArn"), Required(section, "Name"))),
+            "MySql" => new MySqlConnectorSqlExecutor(new MySqlDataSource(Required(section, "ConnectionString"))),
+            _ => throw new OptionsValidationException("Database", typeof(ISqlExecutor),
+                ["Database:Provider must be 'DataApi' or 'MySql'."]),
+        };
+    }
+
+    private static string Required(IConfigurationSection section, string key) =>
+        section[key] is { Length: > 0 } value
+            ? value
+            : throw new OptionsValidationException("Database", typeof(ISqlExecutor), [$"Database:{key} is required."]);
+}

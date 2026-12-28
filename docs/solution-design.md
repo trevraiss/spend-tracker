@@ -135,7 +135,7 @@ flowchart LR
 | Export | CSV export escapes formula injection. Any cell whose first character, after leading whitespace, is `=`, `+`, `-`, `@`, tab (`\t`) or carriage return (`\r`) gets a leading `'`, and every cell is quoted. JSON export is not escaped (SEC-7). |
 | AWS SDK | `AWSSDK.RDSDataService`, `AWSSDK.S3` (presigned POST), `AWSSDK.CognitoIdentityProvider` (invites) and `AWSSDK.SecretsManager`, all trimmed for AOT. |
 | Logging | `Microsoft.Extensions.Logging` writing structured JSON to CloudWatch, with a correlation ID per request. Transaction descriptions and amounts are never logged. |
-| Testing | xUnit, plus Testcontainers (MySQL 8) for repositories and API integration tests through `WebApplicationFactory`. Security tests are in §10.1. |
+| Testing | xUnit v3 on Microsoft.Testing.Platform (opted into in `global.json`), plus Testcontainers (MySQL 8) for repositories and API integration tests through `WebApplicationFactory`. Security tests are in §10.1. |
 
 ### Why the Data API and not Lambda-in-VPC
 
@@ -216,7 +216,7 @@ fx_rates         (rate_date DATE, quote_currency CHAR(3), rate_per_eur DECIMAL(1
 
 settings         (key PK, value JSON)          -- base_currency, thresholds, session timeout ...
 audit_log        (id PK, at, user_id NULL, action, entity_type, entity_id, detail JSON)
-schema_migrations(version PK, applied_at)
+schema_migrations(version PK, name, checksum, applied_at)   -- checksum: a changed applied migration stops the migrator
 ```
 
 **Notes**
@@ -394,7 +394,7 @@ spend-tracker/
 │                                   permissions boundary, deploy alarms (published as an attested release asset)
 ├─ api/
 │  └─ openapi.json                  generated API contract (committed)
-├─ backend/                         SpendTracker.sln
+├─ backend/                         SpendTracker.slnx, BannedSymbols.txt, Directory.Build.props (banned-API analyzer)
 │  ├─ src/
 │  │  ├─ SpendTracker.Api/          ASP.NET Core Minimal API (Lambda + local Kestrel)
 │  │  ├─ SpendTracker.Pipeline/     parse, match, ai-apply, transfers handlers
@@ -404,6 +404,7 @@ spend-tracker/
 │  │  └─ SpendTracker.Data/         ISqlExecutor (Data API + MySqlConnector), repositories
 │  └─ tests/
 │     ├─ SpendTracker.Domain.Tests/
+│     ├─ SpendTracker.Data.Tests/         Sql row mapping, migration loading and runner rules
 │     ├─ SpendTracker.IntegrationTests/   Testcontainers MySQL, WebApplicationFactory
 │     ├─ SpendTracker.SecurityTests/      route inventory, role matrix, injection, AI output, ReDoS, grants
 │     ├─ SpendTracker.AnalyzerCanary/     must FAIL to compile (proves banned-API analyzer is active)
@@ -595,7 +596,7 @@ Every threat in §7.1 has a **design control** and at least one **automated test
 **SEC-1: Broken authorisation.**
 - *Control:* deny-by-default fallback policy, and an explicit `Member` or `Admin` policy on every endpoint (§3.2).
 - *Tests (PR):*
-  - (a) **Route inventory.** Lists every endpoint from `EndpointDataSource`. Fails if any endpoint other than `/health` lacks an explicit policy, or if the set of admin routes differs from `security/admin-routes.txt`. A new route fails CI until someone classifies it.
+  - (a) **Route inventory.** Lists every endpoint from `EndpointDataSource`. Fails if any endpoint other than `/health` lacks an explicit policy, or if the set of admin routes differs from `backend/tests/SpendTracker.SecurityTests/admin-routes.txt`. A new route fails CI until someone classifies it.
   - (b) **Role matrix.** Built from the inventory, so new routes are included automatically. Calls every endpoint as anonymous (expects 401), disabled user (401), member (403 on admin routes, 2xx otherwise) and admin (2xx).
   - (c) Named negative cases: a member can't presign uploads, commit, roll back, export, invite users or change settings.
 
@@ -604,7 +605,7 @@ Every threat in §7.1 has a **design control** and at least one **automated test
 - *Tests:*
   - (a) A request with identity-looking headers (`Authorization`, `x-amzn-oidc-*`, `x-user-*`) but no authorizer context gets 401. (PR)
   - (b) A missing or wrong origin-verify header gets 403. (PR) A direct `execute-api` URL call gets 403. (Dev)
-  - (c) An inspection of the published AOT binary finds no reference to `TestAuthHandler`. (PR)
+  - (c) An inspection of the published AOT binary finds no test-support code (the `SpendTracker.SecurityTests` namespace or the `x-test-authorizer-*` headers). (PR)
   - (d) CDK assertion: the Lambda permission's `SourceArn` is this API. (PR)
 
 **SEC-3: SQL injection.**

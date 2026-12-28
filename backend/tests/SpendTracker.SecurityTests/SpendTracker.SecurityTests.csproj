@@ -1,0 +1,23 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Security tests SEC-1, SEC-2 and SEC-3 (solution design §10.1). Every failure blocks the merge. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <Using Include="Xunit" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SpendTracker.Api\SpendTracker.Api.csproj" />
+    <ProjectReference Include="..\..\src\SpendTracker.Data\SpendTracker.Data.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="admin-routes.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

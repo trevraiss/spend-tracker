@@ -1,0 +1,12 @@
+<Solution>
+  <!-- tests/SpendTracker.AnalyzerCanary is deliberately excluded: it must fail to compile (SEC-3a). -->
+  <Folder Name="/src/">
+    <Project Path="src/SpendTracker.Api/SpendTracker.Api.csproj" />
+    <Project Path="src/SpendTracker.Data/SpendTracker.Data.csproj" />
+    <Project Path="src/SpendTracker.Migrator/SpendTracker.Migrator.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SpendTracker.Data.Tests/SpendTracker.Data.Tests.csproj" />
+    <Project Path="tests/SpendTracker.SecurityTests/SpendTracker.SecurityTests.csproj" />
+  </Folder>
+</Solution>

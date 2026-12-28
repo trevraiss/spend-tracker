@@ -1,0 +1,18 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.RDSDataService" />
+    <PackageReference Include="MySqlConnector" />
+  </ItemGroup>
+
+  <!-- Sql.Trusted (raw SQL text) is internal. Only the migrator and tests may use it; SecurityTests enforces this list. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="SpendTracker.Migrator" />
+    <InternalsVisibleTo Include="SpendTracker.Data.Tests" />
+    <InternalsVisibleTo Include="SpendTracker.SecurityTests" />
+  </ItemGroup>
+</Project>

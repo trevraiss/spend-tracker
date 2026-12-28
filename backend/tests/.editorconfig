@@ -1,0 +1,4 @@
+# Test naming uses underscores (Method_Condition_Result), and tests don't need ConfigureAwait.
+[*.cs]
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA2007.severity = none
