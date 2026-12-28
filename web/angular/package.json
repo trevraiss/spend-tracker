@@ -1,0 +1,32 @@
+{
+  "name": "@spend-tracker/web-angular",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "start": "node ../../scripts/sync-angular-dev-config.mjs && ng serve",
+    "build": "ng build",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit",
+    "test": "ng test --watch=false"
+  },
+  "dependencies": {
+    "@angular/common": "22.3.3",
+    "@angular/compiler": "22.3.3",
+    "@angular/core": "22.3.3",
+    "@angular/platform-browser": "22.3.3",
+    "@angular/router": "22.3.3",
+    "@spend-tracker/api-client": "0.0.0",
+    "@spend-tracker/app-config": "0.0.0",
+    "@spend-tracker/auth": "0.0.0",
+    "@spend-tracker/design-tokens": "0.0.0",
+    "@spend-tracker/domain": "0.0.0",
+    "rxjs": "7.8.2",
+    "tslib": "2.9.1"
+  },
+  "devDependencies": {
+    "@angular/build": "22.3.1",
+    "@angular/cli": "22.3.1",
+    "@angular/compiler-cli": "22.3.3"
+  }
+}

@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+/** ISO 4217 code: three upper-case letters. */
+export function isCurrencyCode(value: string): boolean {
+  return /^[A-Z]{3}$/.test(value);
+}
+
+/**
+ * Formats an amount in its own currency, e.g. "-$12.50" (AUD) or "-€12.50" (EUR), so both apps show money
+ * identically. Amounts arrive from the API as numbers (DECIMAL(19,4) fits safely below 2^53 cents).
+ */
+export function formatMoney(amount: number, currency: string, locale = 'en-AU'): string {
+  if (!isCurrencyCode(currency)) throw new RangeError(`Not a currency code: ${currency}`);
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    currencyDisplay: 'narrowSymbol',
+    signDisplay: 'auto',
+  }).format(amount);
+}
+
+/** Shortens a commit SHA for display; "local" builds stay as they are. */
+export function shortCommit(commit: string): string {
+  return /^[0-9a-f]{40}$/.test(commit) ? commit.slice(0, 7) : commit;
+}

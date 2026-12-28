@@ -12,9 +12,9 @@ The repo is public, and anyone can deploy their own instance. The maintainer wan
 ## Decision
 
 - Licence: **AGPL-3.0-only**. The full text from gnu.org is in `LICENSE`.
-- Every source file carries `SPDX-License-Identifier: AGPL-3.0-only`. The C# build enforces this (IDE0073 as an error); the frontend lint rules will enforce it in their step.
+- Every source file carries `SPDX-License-Identifier: AGPL-3.0-only`. The C# build enforces this (IDE0073 as an error), and `npm run lint` checks web, infra and script files (`scripts/check-spdx.mjs`).
 - Contributions are accepted under the **DCO** (`git commit -s`), not a CLA.
-- **§13 compliance is built in:** `GET /api/about` returns `{ version, commit, sourceUrl, licence }`. CI sets the source URL to the deploying repository, so a modified fork links to its own source. Both frontends show a "Source code" link in the footer and on the sign-in page, taken from runtime `/config.json`.
+- **§13 compliance is built in:** `GET /api/about` returns `{ version, commit, sourceUrl, licence }`. CI sets the source URL to the deploying repository, so a modified fork links to its own source. Both frontends show a "Source code" link on every page, including sign-in. The URL is baked in at build time from the repository being built (`scripts/write-build-info.mjs`), not taken from runtime config.
 - Dependencies must use AGPL-compatible licences. CI checks them against an allowlist. CsvHelper is used under its Apache-2.0 option.
 
 ## Alternatives considered

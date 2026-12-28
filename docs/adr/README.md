@@ -18,10 +18,10 @@ Each ADR explains one significant decision: the context, what we decided, the al
 | 3 | [RDS Data API over Lambda-in-VPC](0003-rds-data-api.md) | Proposed (pending spike S1) |
 | 4 | ECB reference rates for FX | Not yet written (M4) |
 | 5 | Step Functions import pipeline with native Bedrock integration | Not yet written (M2/M3) |
-| 6 | Bearer tokens in memory, not cookie sessions | Not yet written (frontends) |
+| 6 | [Bearer tokens in memory, not cookie sessions](0006-tokens-in-memory.md) | Accepted |
 | 7 | [C# on .NET 10 Native AOT, one Minimal API Lambda](0007-csharp-native-aot-minimal-api.md) | Accepted |
 | 8 | [Hand-written SQL behind `ISqlExecutor`, no ORM](0008-hand-written-sql-no-orm.md) | Accepted |
-| 9 | Two peer frontends on one OpenAPI contract | Not yet written (frontends) |
+| 9 | [Two peer frontends on one OpenAPI contract](0009-two-peer-frontends.md) | Accepted |
 | 10 | CDK in TypeScript | Not yet written (infra) |
 | 11 | [Deny-by-default authorisation with route inventory and role matrix](0011-deny-by-default-authorisation.md) | Accepted |
 | 12 | [`Sql` value type and banned-API analyzer as the only way to build SQL](0012-sql-type-and-banned-api-analyzer.md) | Accepted |

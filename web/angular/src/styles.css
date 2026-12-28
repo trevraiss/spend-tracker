@@ -1,0 +1,52 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Keep in step with web/react/src/styles.css: both apps share this look (solution design §3.1). */
+
+@import "@spend-tracker/design-tokens/tokens.css";
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: var(--st-font-family);
+  font-size: var(--st-font-size-md);
+  color: var(--st-color-text);
+  background: var(--st-color-bg);
+}
+
+.layout { min-height: 100vh; display: flex; flex-direction: column; }
+.content { flex: 1; width: 100%; max-width: var(--st-max-width); margin: 0 auto; padding: var(--st-space-4); }
+
+.card {
+  background: var(--st-color-surface);
+  border: 1px solid var(--st-color-border);
+  border-radius: var(--st-radius);
+  padding: var(--st-space-4);
+}
+.card.narrow { max-width: 28rem; margin: var(--st-space-5) auto; }
+
+.row { display: flex; align-items: center; justify-content: space-between; gap: var(--st-space-3); }
+
+h1 { font-size: var(--st-font-size-xl); margin: 0 0 var(--st-space-3); }
+
+button {
+  font: inherit;
+  padding: var(--st-space-2) var(--st-space-3);
+  border-radius: var(--st-radius);
+  border: 1px solid var(--st-color-border);
+  background: var(--st-color-surface);
+  color: var(--st-color-text);
+  cursor: pointer;
+}
+button.primary { background: var(--st-color-primary); color: var(--st-color-primary-text); border-color: var(--st-color-primary); }
+button:disabled { opacity: 0.6; cursor: default; }
+
+.error { color: var(--st-color-danger); }
+
+.footer {
+  display: block;
+  padding: var(--st-space-3) var(--st-space-4);
+  font-size: var(--st-font-size-sm);
+  color: var(--st-color-text-muted);
+  text-align: center;
+}
+.footer a { color: var(--st-color-primary); }

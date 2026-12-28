@@ -18,6 +18,14 @@ coverage/
 *.tsbuildinfo
 .vite/
 
+# --- Generated at build time (from api/openapi.json and the build environment) ---
+web/shared/api-client/src/generated/
+*.generated.ts
+
+# --- Local runtime config for dev servers (real Cognito IDs; copy web/config.example.json) ---
+web/dev-config/
+web/angular/.dev-config/
+
 # --- .NET ---
 bin/
 obj/

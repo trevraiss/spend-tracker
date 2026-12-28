@@ -1,0 +1,47 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Shared look for both frontends: colours, spacing and type. Apps use these variables, never raw values. */
+
+:root {
+  color-scheme: light dark;
+
+  --st-font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --st-font-size-sm: 0.875rem;
+  --st-font-size-md: 1rem;
+  --st-font-size-lg: 1.25rem;
+  --st-font-size-xl: 1.75rem;
+
+  --st-space-1: 0.25rem;
+  --st-space-2: 0.5rem;
+  --st-space-3: 1rem;
+  --st-space-4: 1.5rem;
+  --st-space-5: 2.5rem;
+
+  --st-radius: 0.5rem;
+  --st-max-width: 72rem;
+
+  --st-color-bg: #f7f8fa;
+  --st-color-surface: #ffffff;
+  --st-color-text: #1b1f24;
+  --st-color-text-muted: #57606a;
+  --st-color-border: #d0d7de;
+  --st-color-primary: #0b5cad;
+  --st-color-primary-text: #ffffff;
+  --st-color-danger: #b42318;
+  --st-color-positive: #1a7f37;
+  --st-color-negative: #b42318;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --st-color-bg: #0f1419;
+    --st-color-surface: #161b22;
+    --st-color-text: #e6edf3;
+    --st-color-text-muted: #9aa5b1;
+    --st-color-border: #30363d;
+    --st-color-primary: #4c9be8;
+    --st-color-primary-text: #0f1419;
+    --st-color-danger: #f47067;
+    --st-color-positive: #56d364;
+    --st-color-negative: #f47067;
+  }
+}
