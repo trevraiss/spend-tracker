@@ -57,6 +57,7 @@ export default tseslint.config(
       '**/dist/**',
       '**/.angular/**',
       '**/coverage/**',
+      '**/cdk.out/**',
       '**/generated/**',
       '**/*.generated.ts',
       'backend/**',

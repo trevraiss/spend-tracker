@@ -34,6 +34,9 @@ TestResults/
 *.suo
 .vs/
 artifacts/
+# ...except these, which are source: the CDK entry point and the placeholder artifacts for local synth.
+!infra/bin/
+!infra/test/fixtures/artifacts/
 
 # --- Test output (may contain tokens; never committed, see SEC-18) ---
 playwright-report/

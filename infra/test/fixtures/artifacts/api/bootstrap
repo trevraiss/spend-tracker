@@ -1,0 +1,1 @@
+Placeholder for the Native AOT API binary. Only CI builds the real one; templates using this are not deployable.

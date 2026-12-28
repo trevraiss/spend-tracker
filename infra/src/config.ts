@@ -20,6 +20,7 @@ export interface DeployConfig {
   readonly devServerOrigins: readonly string[];
   readonly customDomain: { readonly domainName: string; readonly hostedZoneId: string } | null;
   readonly enableWaf: boolean;
+  readonly auth: { readonly refreshTokenHours: number; readonly sessionTimeoutMinutes: number };
   readonly ai:
     | { readonly enabled: false; readonly bedrockRegion?: string; readonly modelId?: string }
     | { readonly enabled: true; readonly bedrockRegion: string; readonly modelId: string };

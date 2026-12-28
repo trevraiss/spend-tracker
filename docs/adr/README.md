@@ -33,5 +33,5 @@ Each ADR explains one significant decision: the context, what we decided, the al
 | 18 | GitHub inside the production trust boundary | Not yet written (CI) |
 | 19 | OIDC trust pinned to immutable IDs | Not yet written (CI) |
 | 20 | Permissions boundary on all roles | Not yet written (infra) |
-| 21 | Build artifacts carry no config | Not yet written (CI) |
+| 21 | [Build artifacts carry no config; settings arrive at deploy time](0021-config-free-artifacts.md) | Accepted |
 | 22 | Deployers deploy only tagged, attested releases | Not yet written (CI) |

@@ -81,12 +81,20 @@ describe('accepted configs and defaults', () => {
 
   it('fills secure defaults for omitted optional settings', () => {
     const raw = example();
-    for (const key of ['allowAllCountries', 'devServerOrigins', 'customDomain', 'enableWaf']) delete raw[key];
+    for (const key of ['allowAllCountries', 'devServerOrigins', 'customDomain', 'enableWaf', 'auth']) delete raw[key];
     const config = parseDeployConfig(raw);
     expect(config.allowAllCountries).toBe(false);
     expect(config.devServerOrigins).toEqual([]);
     expect(config.customDomain).toBeNull();
     expect(config.enableWaf).toBe(false);
+    expect(config.auth).toEqual({ refreshTokenHours: 12, sessionTimeoutMinutes: 60 });
+  });
+
+  it.each<[string, Json]>([
+    ['a refresh token longer than 30 days', { refreshTokenHours: 721 }],
+    ['a session timeout under 5 minutes', { sessionTimeoutMinutes: 4 }],
+  ])('rejects %s', (_name, auth) => {
+    expect(problemsOf({ ...example(), auth })).not.toEqual([]);
   });
 
   it('returns a frozen config and leaves the input untouched', () => {

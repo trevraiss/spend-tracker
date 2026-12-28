@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// SEC-9 (excess IAM permissions), SEC-19b (permissions boundary) and SEC-2d (only this API may invoke the API Lambda).
+
+import { beforeAll, describe, expect, it } from 'vitest';
+import { asArray, identityStatements, synth, type Json, type Synth } from './synth.ts';
+
+let s: Synth;
+beforeAll(() => {
+  s = synth();
+});
+
+/** Actions allowed on Resource "*" because the service can't scope them further. Each needs a reason. */
+const resourceStarExceptions: Record<string, string> = {
+  'cloudfront:CreateInvalidation': 'CDK BucketDeployment; CloudFront invalidation is not scoped by this construct',
+  'cloudfront:GetInvalidation': 'CDK BucketDeployment; same as above',
+};
+
+const forbiddenActions = [/^\*$/, /^iam:/, /^kms:\*$/, /^s3:\*$/, /^secretsmanager:\*$/, /^rds-data:\*$/, /^sts:/, /^organizations:/];
+
+describe('SEC-19b: permissions boundary', () => {
+  it('is on every IAM role, including roles inside CDK-provided constructs', () => {
+    const roles = s.resources('AWS::IAM::Role');
+    expect(roles.length).toBeGreaterThan(0);
+    for (const [where, role] of roles) {
+      expect(JSON.stringify((role['Properties'] as Json)['PermissionsBoundary']), where).toContain(':policy/SpendTrackerBoundary');
+    }
+  });
+
+  it('creates no IAM users, groups or access keys', () => {
+    for (const type of ['AWS::IAM::User', 'AWS::IAM::Group', 'AWS::IAM::AccessKey', 'AWS::IAM::ManagedPolicy']) {
+      expect(s.resources(type), type).toEqual([]);
+    }
+  });
+});
+
+describe('SEC-9: least privilege', () => {
+  it('grants no forbidden or service-wide actions', () => {
+    for (const { where, statement } of identityStatements(s)) {
+      if (statement.Effect !== 'Allow') continue;
+      for (const action of asArray(statement.Action) as string[]) {
+        for (const pattern of forbiddenActions) expect(action, `${where}: ${action}`).not.toMatch(pattern);
+      }
+    }
+  });
+
+  it('allows Resource "*" only for documented exceptions', () => {
+    for (const { where, statement } of identityStatements(s)) {
+      if (statement.Effect !== 'Allow' || !asArray(statement.Resource).includes('*')) continue;
+      for (const action of asArray(statement.Action) as string[]) {
+        expect(Object.keys(resourceStarExceptions), `${where} allows ${action} on *`).toContain(action);
+      }
+    }
+  });
+
+  it('lets only the API role read the app database secret and the origin secret', () => {
+    const readers = identityStatements(s).filter(
+      ({ statement }) => statement.Effect === 'Allow' && asArray(statement.Action).includes('secretsmanager:GetSecretValue'),
+    );
+    expect(readers).toHaveLength(1);
+    expect(readers[0]?.where).toMatch(/^app\/ApiFunctionRole/);
+    const resources = JSON.stringify(readers[0]?.statement.Resource);
+    expect(resources).toContain('AppUser');
+    expect(resources).toContain('OriginVerify');
+    expect(resources).not.toContain('ClusterSecret');
+  });
+
+  it('scopes the Data API to the one cluster, and KMS decrypt to Secrets Manager only', () => {
+    const api = identityStatements(s).filter((r) => r.where.startsWith('app/ApiFunctionRole')).map((r) => r.statement);
+    const dataApi = api.find((st) => asArray(st.Action).includes('rds-data:ExecuteStatement'));
+    expect(asArray(dataApi?.Resource)).toHaveLength(1);
+    expect(JSON.stringify(dataApi?.Resource)).toContain('Cluster');
+    const kms = api.find((st) => asArray(st.Action).includes('kms:Decrypt'));
+    expect(asArray(kms?.Action)).toEqual(['kms:Decrypt']);
+    expect(JSON.stringify(kms?.Condition)).toContain('kms:ViaService');
+  });
+
+  it('makes every bucket deny requests that are not over TLS', () => {
+    const buckets = s.resources('AWS::S3::Bucket').map(([where]) => where);
+    const policies = s.resources('AWS::S3::BucketPolicy');
+    for (const bucket of buckets) {
+      const [stack, logicalId] = bucket.split('/');
+      const policy = policies.find(
+        ([where, p]) => where.startsWith(`${stack}/`) && JSON.stringify((p['Properties'] as Json)['Bucket']).includes(logicalId ?? '-'),
+      );
+      expect(policy, `${bucket} has no bucket policy`).toBeDefined();
+      const statements = asArray(((policy?.[1]['Properties'] as Json)['PolicyDocument'] as Json)['Statement']) as Json[];
+      expect(
+        statements.some((st) => st['Effect'] === 'Deny' && JSON.stringify(st['Condition']).includes('"aws:SecureTransport":"false"')),
+        `${bucket} does not deny insecure transport`,
+      ).toBe(true);
+    }
+  });
+
+  it('blocks all public access on every bucket', () => {
+    for (const [where, bucket] of s.resources('AWS::S3::Bucket')) {
+      expect((bucket['Properties'] as Json)['PublicAccessBlockConfiguration'], where).toEqual({
+        BlockPublicAcls: true,
+        BlockPublicPolicy: true,
+        IgnorePublicAcls: true,
+        RestrictPublicBuckets: true,
+      });
+    }
+  });
+
+  it('puts no secret values in Lambda environment variables, only ARNs and names', () => {
+    for (const [where, fn] of s.resources('AWS::Lambda::Function')) {
+      const vars = (((fn['Properties'] as Json)['Environment'] as Json | undefined)?.['Variables'] ?? {}) as Json;
+      for (const [name, value] of Object.entries(vars)) {
+        expect(name, where).not.toMatch(/secret$|password|token|key$/i);
+        expect(JSON.stringify(value), `${where} ${name}`).not.toContain('resolve:secretsmanager');
+      }
+    }
+  });
+});
+
+describe('SEC-2d: API Lambda invocation', () => {
+  it('can be invoked only by API Gateway, from this HTTP API', () => {
+    const permissions = s.templates.app.findResources('AWS::Lambda::Permission');
+    const entries = Object.values(permissions).map((p) => (p as Json)['Properties'] as Json);
+    expect(entries.length).toBeGreaterThan(0);
+    for (const permission of entries) {
+      expect(permission['Principal']).toBe('apigateway.amazonaws.com');
+      expect(JSON.stringify(permission['SourceArn'])).toContain('HttpApi');
+    }
+  });
+
+  it('has no function URL', () => {
+    expect(s.resources('AWS::Lambda::Url')).toEqual([]);
+  });
+});
