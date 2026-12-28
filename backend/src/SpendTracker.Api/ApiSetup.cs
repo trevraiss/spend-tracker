@@ -15,8 +15,14 @@ internal static class ApiSetup
 {
     public static IServiceCollection AddSpendTrackerApi(this IServiceCollection services, IConfiguration configuration)
     {
-        services.ConfigureHttpJsonOptions(static o => o.SerializerOptions.TypeInfoResolverChain.Insert(0, ApiJsonContext.Default));
+        services.ConfigureHttpJsonOptions(static o =>
+        {
+            o.SerializerOptions.TypeInfoResolverChain.Insert(0, ApiJsonContext.Default);
+            // Numbers are numbers: don't accept "123" for an integer (also keeps the OpenAPI types exact).
+            o.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict;
+        });
         services.AddProblemDetails();
+        services.AddOpenApi(static o => o.AddDocumentTransformer<OpenApiSecurityTransformer>());
 
         // Origin verification: fail at startup, not per request, if the secret is missing or weak.
         services.AddOptions<OriginVerifyOptions>()

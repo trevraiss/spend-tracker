@@ -4,6 +4,7 @@ using Amazon.Lambda.Serialization.SystemTextJson;
 using SpendTracker.Api;
 
 var builder = WebApplication.CreateSlimBuilder(args);
+BuildTimeDocumentGeneration.AddEphemeralSecrets(builder.Configuration);
 
 builder.Services.AddSpendTrackerApi(builder.Configuration);
 

@@ -20,16 +20,23 @@ internal static class EndpointMappings
         var api = app.MapGroup("/api");
 
         api.MapGet("/health", static () => TypedResults.Ok(new HealthResponse("ok")))
+            .WithName("getHealth")
+            .WithTags("System")
             .AllowAnonymous();
 
         api.MapGet("/about", static ([FromServices] AboutResponse about) => TypedResults.Ok(about))
+            .WithName("getAbout")
+            .WithTags("System")
             .RequireAuthorization(Policies.Member);
 
         api.MapGet("/me", GetMe)
+            .WithName("getMe")
+            .WithTags("Users")
             .RequireAuthorization(Policies.Member);
 
-        var admin = api.MapGroup("/admin").RequireAuthorization(Policies.Admin);
-        admin.MapGet("/users", ListUsers);
+        var admin = api.MapGroup("/admin").WithTags("Admin").RequireAuthorization(Policies.Admin);
+        admin.MapGet("/users", ListUsers)
+            .WithName("listUsers");
 
         return app;
     }
