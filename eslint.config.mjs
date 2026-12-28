@@ -71,7 +71,7 @@ export default tseslint.config(
     rules: securityRules,
   },
   {
-    files: ['scripts/**/*.mjs', 'eslint.config.mjs', '**/vite.config.ts', '**/vitest.config.ts'],
+    files: ['scripts/**/*.mjs', 'infra/**/*.ts', 'eslint.config.mjs', '**/vite.config.ts', '**/vitest.config.ts'],
     languageOptions: { globals: globals.node },
   },
   {

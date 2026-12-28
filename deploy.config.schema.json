@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/trevraiss/spend-tracker/deploy.config.schema.json",
+  "title": "Spend Tracker deployment config",
+  "description": "One deployment's settings. Stored as the DEPLOY_CONFIG secret of a GitHub Environment and never committed (solution design §9). Secure choices are the defaults; weakening one means changing a value on purpose.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "environment",
+    "region",
+    "adminEmail",
+    "alarmEmail",
+    "allowedCountries",
+    "baseCurrency",
+    "frontends",
+    "defaultFrontend",
+    "ai",
+    "database",
+    "rawFileRetentionDays",
+    "monthlyBudgetUsd"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "environment": {
+      "description": "Which GitHub Environment this config belongs to. Dev holds synthetic data only (G9).",
+      "enum": ["dev", "prod"]
+    },
+    "region": {
+      "description": "AWS region for every regional resource.",
+      "$ref": "#/$defs/awsRegion"
+    },
+    "adminEmail": {
+      "description": "The first admin. Cognito sends them an invite on the first deploy.",
+      "type": "string",
+      "format": "email"
+    },
+    "alarmEmail": {
+      "description": "Subscribed to the alarm SNS topic (budget, errors, deploys).",
+      "type": "string",
+      "format": "email"
+    },
+    "allowedCountries": {
+      "description": "CloudFront geo allowlist (ISO 3166-1 alpha-2). Must be non-empty unless allowAllCountries is true.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Z]{2}$" }
+    },
+    "allowAllCountries": {
+      "description": "Turns geo restriction off. Must be set explicitly, and allowedCountries must then be empty.",
+      "type": "boolean",
+      "default": false
+    },
+    "baseCurrency": {
+      "description": "ISO 4217 code that reports are converted into.",
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "frontends": {
+      "description": "Which web apps to deploy.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["react", "angular"] }
+    },
+    "defaultFrontend": {
+      "description": "Where / redirects. Must be one of frontends.",
+      "enum": ["react", "angular"]
+    },
+    "devServerOrigins": {
+      "description": "Extra Cognito callback origins for local dev servers. Allowed only when environment is dev (SEC-8, SEC-15).",
+      "type": "array",
+      "uniqueItems": true,
+      "default": [],
+      "items": { "type": "string", "pattern": "^http://(localhost|127\\.0\\.0\\.1):[0-9]{2,5}$" }
+    },
+    "customDomain": {
+      "description": "Optional custom domain, in a Route 53 hosted zone in this account. null uses the CloudFront domain.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["domainName", "hostedZoneId"],
+          "properties": {
+            "domainName": {
+              "type": "string",
+              "pattern": "^(?!localhost$)(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+            },
+            "hostedZoneId": { "type": "string", "pattern": "^Z[A-Z0-9]{4,32}$" }
+          }
+        }
+      ],
+      "default": null
+    },
+    "enableWaf": {
+      "description": "Adds a WAF web ACL to CloudFront and the Cognito user pool (about +US$8-10/month). Closes the managed-login geo gap.",
+      "type": "boolean",
+      "default": false
+    },
+    "ai": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "bedrockRegion": { "$ref": "#/$defs/awsRegion" },
+        "modelId": {
+          "description": "Bedrock model ID or inference profile ID. Required when enabled.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9.:\\-]{2,199}$"
+        }
+      },
+      "if": { "properties": { "enabled": { "const": true } } },
+      "then": { "required": ["enabled", "bedrockRegion", "modelId"] }
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxAcu", "autoPauseSeconds", "backupRetentionDays"],
+      "properties": {
+        "maxAcu": {
+          "description": "Aurora Serverless v2 ceiling. Capped at 4 as a hard cost limit (default 2).",
+          "type": "number",
+          "minimum": 1,
+          "maximum": 4,
+          "multipleOf": 0.5
+        },
+        "autoPauseSeconds": {
+          "description": "Idle time before the cluster pauses (Aurora allows 300 to 86400).",
+          "type": "integer",
+          "minimum": 300,
+          "maximum": 86400
+        },
+        "backupRetentionDays": {
+          "description": "Point-in-time recovery window.",
+          "type": "integer",
+          "minimum": 7,
+          "maximum": 35
+        },
+        "crossRegionBackupRegion": {
+          "description": "Optional AWS Backup copy to another region.",
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/awsRegion" }],
+          "default": null
+        }
+      }
+    },
+    "rawFileRetentionDays": {
+      "description": "Uploaded CSVs are deleted after this many days.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3650
+    },
+    "monthlyBudgetUsd": {
+      "description": "AWS Budgets alarm threshold.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 10000
+    }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["allowAllCountries"], "properties": { "allowAllCountries": { "const": true } } },
+      "then": { "properties": { "allowedCountries": { "type": "array", "maxItems": 0 } } },
+      "else": { "properties": { "allowedCountries": { "type": "array", "minItems": 1 } } }
+    },
+    {
+      "if": { "properties": { "environment": { "const": "prod" } } },
+      "then": { "properties": { "devServerOrigins": { "type": "array", "maxItems": 0 } } }
+    }
+  ],
+  "$defs": {
+    "awsRegion": { "type": "string", "pattern": "^[a-z]{2}(-gov)?-[a-z]+-[0-9]$" }
+  }
+}

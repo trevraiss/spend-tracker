@@ -1,0 +1,27 @@
+{
+  "$schema": "./deploy.config.schema.json",
+  "environment": "dev",
+  "region": "ap-southeast-2",
+  "adminEmail": "admin@example.com",
+  "alarmEmail": "alarms@example.com",
+  "allowedCountries": ["AU"],
+  "baseCurrency": "AUD",
+  "frontends": ["react", "angular"],
+  "defaultFrontend": "react",
+  "devServerOrigins": ["http://localhost:5173", "http://localhost:4200"],
+  "customDomain": null,
+  "enableWaf": false,
+  "ai": {
+    "enabled": true,
+    "bedrockRegion": "ap-southeast-2",
+    "modelId": "anthropic.claude-haiku-5-5"
+  },
+  "database": {
+    "maxAcu": 2,
+    "autoPauseSeconds": 300,
+    "backupRetentionDays": 14,
+    "crossRegionBackupRegion": null
+  },
+  "rawFileRetentionDays": 90,
+  "monthlyBudgetUsd": 15
+}

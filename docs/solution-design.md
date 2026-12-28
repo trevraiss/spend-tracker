@@ -449,6 +449,7 @@ Native AOT has to be compiled on Linux for the target architecture. Deployable b
 **Deployment config.** It's stored in each GitHub Environment (`dev`, `prod`) as the **secret** `DEPLOY_CONFIG`, so it's masked in the public logs, and is **never committed**. Forks of a public repo are public too, so a committed config would publish the admin email and settings. The shape is defined by `deploy.config.schema.json`:
 ```json
 {
+  "environment": "prod",
   "region": "ap-southeast-2",
   "adminEmail": "you@example.com",
   "alarmEmail": "you@example.com",
@@ -456,15 +457,22 @@ Native AOT has to be compiled on Linux for the target architecture. Deployable b
   "baseCurrency": "AUD",
   "frontends": ["react", "angular"],
   "defaultFrontend": "react",
+  "devServerOrigins": [],
   "customDomain": null,
   "enableWaf": false,
-  "ai": { "enabled": true, "bedrockRegion": "ap-southeast-2", "modelId": "<haiku-class model or inference profile id>" },
+  "ai": { "enabled": true, "bedrockRegion": "ap-southeast-2", "modelId": "anthropic.claude-haiku-5-5" },
   "database": { "maxAcu": 2, "autoPauseSeconds": 300, "backupRetentionDays": 14, "crossRegionBackupRegion": null },
   "rawFileRetentionDays": 90,
   "monthlyBudgetUsd": 15
 }
 ```
-The config is checked against a schema at synth time. For example, an empty `allowedCountries` fails unless `"allowAllCountries": true` is set explicitly.
+The config is checked against the schema before synth ([ADR-0010](adr/0010-cdk-typescript.md)), and every problem is reported at once. For example:
+- An empty `allowedCountries` fails unless `"allowAllCountries": true` is set explicitly.
+- `maxAcu` is capped at 4.
+- `devServerOrigins` (localhost callback URLs for local dev servers) is allowed only when `environment` is `dev`.
+- Unknown settings fail, so a typo can't silently fall back to a default.
+
+Check that the chosen `modelId` is offered in `bedrockRegion` before deploying (spike S2).
 
 ### 9.1 Deployment model
 

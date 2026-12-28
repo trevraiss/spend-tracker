@@ -22,7 +22,7 @@ Each ADR explains one significant decision: the context, what we decided, the al
 | 7 | [C# on .NET 10 Native AOT, one Minimal API Lambda](0007-csharp-native-aot-minimal-api.md) | Accepted |
 | 8 | [Hand-written SQL behind `ISqlExecutor`, no ORM](0008-hand-written-sql-no-orm.md) | Accepted |
 | 9 | [Two peer frontends on one OpenAPI contract](0009-two-peer-frontends.md) | Accepted |
-| 10 | CDK in TypeScript | Not yet written (infra) |
+| 10 | [CDK in TypeScript, run natively by Node](0010-cdk-typescript.md) | Accepted |
 | 11 | [Deny-by-default authorisation with route inventory and role matrix](0011-deny-by-default-authorisation.md) | Accepted |
 | 12 | [`Sql` value type and banned-API analyzer as the only way to build SQL](0012-sql-type-and-banned-api-analyzer.md) | Accepted |
 | 13 | AI output treated as untrusted input | Not yet written (M3) |
