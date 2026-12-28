@@ -786,6 +786,9 @@ Every threat in §7.1 has a **design control** and at least one **automated test
 From M2 onwards, every milestone delivers its UI in **both** frontends, and it isn't done until the shared Playwright suite passes for both. One option is to build each feature in one framework first and port it straight after, rotating which one goes first.
 
 ## 12. Architecture decisions to record (ADRs)
+
+Full records live in [`docs/adr/`](adr/README.md). Each one is committed together with the architecture it describes, and keeps the number below. Entries without a file haven't been built yet.
+
 1. Serverless over a VM (cost and patching), as agreed in requirements.
 2. Aurora MySQL Serverless v2 with auto-pause over DynamoDB (SQL for reporting), as agreed.
 3. RDS Data API over Lambda-in-VPC (proposed here, pending Spike S1).

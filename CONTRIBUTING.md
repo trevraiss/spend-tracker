@@ -37,6 +37,7 @@ produced only by GitHub Actions (see [docs/solution-design.md](docs/solution-des
 - **Both frontends:** a user-facing change must be made in **both** the React and Angular apps, and pass the shared Playwright suite in both.
 - **No real data:** test fixtures and screenshots must be synthetic. Never commit real bank exports.
 - **Dependencies:** new dependencies must have a licence compatible with AGPL-3.0 (the CI licence check enforces this).
+- **Architecture decisions:** a change that makes or reverses a significant design decision includes its ADR in the same PR. See [docs/adr/](docs/adr/README.md).
 
 ## Pull requests
 
