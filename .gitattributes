@@ -1,0 +1,12 @@
+# Identical line endings on every OS (NFR-M9)
+* text=auto eol=lf
+
+# Windows-only scripts would need CRLF, but the repo has none by design.
+
+# Binary files
+*.png  binary
+*.jpg  binary
+*.ico  binary
+*.woff binary
+*.woff2 binary
+*.zip  binary

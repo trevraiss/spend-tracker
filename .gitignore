@@ -1,0 +1,43 @@
+# --- Deployment config and secrets: never committed (solution design §9.1, §9.2) ---
+deploy.config.json
+*.env
+.env*
+!.env.example
+*.pem
+*.key
+id_rsa*
+id_ecdsa*
+id_ed25519*
+
+# --- Node / frontends / CDK ---
+node_modules/
+dist/
+.angular/
+cdk.out/
+coverage/
+*.tsbuildinfo
+.vite/
+
+# --- .NET ---
+bin/
+obj/
+TestResults/
+*.user
+*.suo
+.vs/
+artifacts/
+
+# --- Test output (may contain tokens; never committed, see SEC-18) ---
+playwright-report/
+test-results/
+*.har
+*.trace.zip
+
+# --- Local AOT builds are not deployable (NFR-M10) ---
+.local-build/
+
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
