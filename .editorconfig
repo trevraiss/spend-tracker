@@ -1,0 +1,28 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.{cs,csx}]
+indent_size = 4
+
+# Every C# file carries the SPDX licence header (solution design §9.1).
+# IDE0073 is raised to an error via EnforceCodeStyleInBuild in Directory.Build.props.
+file_header_template = SPDX-License-Identifier: AGPL-3.0-only
+dotnet_diagnostic.IDE0073.severity = error
+
+# Prefer explicit, readable code in security-relevant areas.
+csharp_style_namespace_declarations = file_scoped:error
+csharp_prefer_braces = true:error
+dotnet_style_qualification_for_field = false:suggestion
+
+[*.{csproj,props,targets}]
+indent_size = 2
