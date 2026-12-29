@@ -149,7 +149,7 @@ jobs:
           [ -n "$rules" ] || { echo "::error::no rules found in aws-setup.guard"; exit 1; }
           cfn-guard validate --rules deploy/guard/aws-setup.guard --data deploy/aws-setup.yaml --show-summary all | tee "$RUNNER_TEMP/guard.txt"
           for rule in $rules; do
-            grep -qE "/$rule[[:space:]]+PASS" "$RUNNER_TEMP/guard.txt" || { echo "::error::cfn-guard rule $rule did not PASS"; exit 1; }
+            grep -qE "/${rule}[[:space:]]+PASS" "$RUNNER_TEMP/guard.txt" || { echo "::error::cfn-guard rule $rule did not PASS"; exit 1; }
           done
           echo "All $(echo "$rules" | wc -l) cfn-guard rules passed."
 
