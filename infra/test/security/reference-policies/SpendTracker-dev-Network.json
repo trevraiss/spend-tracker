@@ -1,0 +1,173 @@
+[
+  {
+    "id": "CustomVpcRestrictDefaultSGCustomResourceProviderRole26592FE0/attachments",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "other"
+    },
+    "document": {
+      "ManagedPolicyArns": [
+        {
+          "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+        }
+      ],
+      "PermissionsBoundary": {
+        "Fn::Join": [
+          "",
+          [
+            "arn:aws:iam::",
+            {
+              "Ref": "AWS::AccountId"
+            },
+            ":policy/SpendTrackerBoundary"
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "id": "CustomVpcRestrictDefaultSGCustomResourceProviderRole26592FE0/inline/Inline",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "identity"
+    },
+    "document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Action": [
+            "ec2:AuthorizeSecurityGroupIngress",
+            "ec2:AuthorizeSecurityGroupEgress",
+            "ec2:RevokeSecurityGroupIngress",
+            "ec2:RevokeSecurityGroupEgress"
+          ],
+          "Resource": [
+            {
+              "Fn::Join": [
+                "",
+                [
+                  "arn:aws:ec2:ap-southeast-2:",
+                  {
+                    "Ref": "AWS::AccountId"
+                  },
+                  ":security-group/",
+                  {
+                    "Fn::GetAtt": [
+                      "Vpc8378EB38",
+                      "DefaultSecurityGroup"
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "CustomVpcRestrictDefaultSGCustomResourceProviderRole26592FE0/trust",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "resource",
+      "validateAs": "AWS::IAM::AssumeRolePolicyDocument"
+    },
+    "document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Action": "sts:AssumeRole",
+          "Effect": "Allow",
+          "Principal": {
+            "Service": "lambda.amazonaws.com"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "VpcallIAMRole2920156A/attachments",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "other"
+    },
+    "document": {
+      "ManagedPolicyArns": null,
+      "PermissionsBoundary": {
+        "Fn::Join": [
+          "",
+          [
+            "arn:aws:iam::",
+            {
+              "Ref": "AWS::AccountId"
+            },
+            ":policy/SpendTrackerBoundary"
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "id": "VpcallIAMRole2920156A/trust",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "resource",
+      "validateAs": "AWS::IAM::AssumeRolePolicyDocument"
+    },
+    "document": {
+      "Statement": [
+        {
+          "Action": "sts:AssumeRole",
+          "Effect": "Allow",
+          "Principal": {
+            "Service": "vpc-flow-logs.amazonaws.com"
+          }
+        }
+      ],
+      "Version": "2012-10-17"
+    }
+  },
+  {
+    "id": "VpcallIAMRoleDefaultPolicy74D10B9F",
+    "resourceType": "AWS::IAM::Policy",
+    "policyType": {
+      "kind": "identity"
+    },
+    "document": {
+      "Statement": [
+        {
+          "Action": [
+            "logs:CreateLogStream",
+            "logs:DescribeLogStreams",
+            "logs:PutLogEvents"
+          ],
+          "Effect": "Allow",
+          "Resource": {
+            "Fn::GetAtt": [
+              "FlowLogs16C1943A",
+              "Arn"
+            ]
+          }
+        }
+      ],
+      "Version": "2012-10-17"
+    }
+  },
+  {
+    "id": "VpcallIAMRoleDefaultPolicy74D10B9F/attachments",
+    "resourceType": "AWS::IAM::Policy",
+    "policyType": {
+      "kind": "other"
+    },
+    "document": {
+      "Roles": [
+        {
+          "Ref": "VpcallIAMRole2920156A"
+        }
+      ],
+      "Users": null,
+      "Groups": null
+    }
+  }
+]

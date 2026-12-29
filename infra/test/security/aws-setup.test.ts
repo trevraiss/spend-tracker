@@ -3,9 +3,8 @@
 // workflows, pinned to immutable IDs (ADR-0019), and keeps every role it allows inside a boundary (ADR-0020).
 // deploy/guard/aws-setup.guard checks the same properties with cfn-guard. Change both together.
 
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parse, type CollectionTag, type ScalarTag } from 'yaml';
+import { loadSetupTemplate } from './setup-template.ts';
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 type Obj = Record<string, Json>;
@@ -18,18 +17,6 @@ interface Statement {
   Principal?: Json;
   Condition?: Record<string, Record<string, Json>>;
 }
-
-// CloudFormation short-form tags become their long form, as cfn-lint and cfn-guard read them.
-const intrinsics = ['Ref', 'Sub', 'If', 'Equals', 'Not', 'GetAtt', 'Join', 'Select', 'Split', 'And', 'Or', 'Condition'];
-const tags = intrinsics.flatMap((name): (ScalarTag | CollectionTag)[] => {
-  const key = name === 'Ref' || name === 'Condition' ? name : `Fn::${name}`;
-  const resolve = (value: unknown) => ({ [key]: value });
-  return [
-    { tag: `!${name}`, resolve },
-    { tag: `!${name}`, collection: 'seq', resolve: (seq: { toJSON(): unknown }) => resolve(seq.toJSON()) },
-    { tag: `!${name}`, collection: 'map', resolve: (map: { toJSON(): unknown }) => resolve(map.toJSON()) },
-  ];
-});
 
 interface PolicyDocument {
   Statement: Statement[];
@@ -49,8 +36,7 @@ interface Props {
   KmsMasterKeyId?: Json;
 }
 
-const templateUrl = new URL('../../../deploy/aws-setup.yaml', import.meta.url);
-const template = parse(readFileSync(templateUrl, 'utf8'), { customTags: tags }) as {
+const template = loadSetupTemplate() as {
   Parameters: Record<string, { AllowedPattern?: string }>;
   Resources: Record<string, { Type: string; Condition?: string; Properties: Props }>;
 };
@@ -155,9 +141,12 @@ describe('GitHub OIDC trust (SEC-19a, ADR-0019)', () => {
     expect(role.MaxSessionDuration).toBe(3600);
   });
 
-  it('lets the deploy role assume only the CDK bootstrap roles', () => {
+  it('lets the deploy role assume only the CDK bootstrap roles, and run policy checks', () => {
     const stmts = inline('DeployRole');
-    expect(stmts.map((s) => s.Action)).toEqual(['sts:AssumeRole']);
+    expect(stmts.map((s) => s.Action)).toEqual([
+      'sts:AssumeRole',
+      ['access-analyzer:ValidatePolicy', 'access-analyzer:CheckNoNewAccess', 'access-analyzer:CheckAccessNotGranted'],
+    ]);
     for (const r of asArray(stmts[0]!.Resource as Json)) {
       expect((r as Obj)['Fn::Sub']).toMatch(/:role\/cdk-hnb659fds-(deploy|file-publishing|lookup)-role-\$\{AWS::AccountId\}-\*$/);
     }
@@ -240,7 +229,17 @@ describe('permissions boundaries (G4, ADR-0020)', () => {
 
   it('keeps the deploy and bootstrap roles inside the CDK toolkit services', () => {
     const notActions = asArray(denies('PermissionsBoundaryForDeployRoles').find((s) => s.NotAction)!.NotAction);
-    expect(notActions.sort()).toEqual(['cloudformation:*', 'ecr:*', 'iam:*', 's3:*', 'ssm:*', 'sts:AssumeRole']);
+    expect(notActions.sort()).toEqual([
+      'access-analyzer:CheckAccessNotGranted',
+      'access-analyzer:CheckNoNewAccess',
+      'access-analyzer:ValidatePolicy',
+      'cloudformation:*',
+      'ecr:*',
+      'iam:*',
+      's3:*',
+      'ssm:*',
+      'sts:AssumeRole',
+    ]);
     expect(denies('PermissionsBoundaryForDeployRoles').flatMap(actions)).toEqual(
       expect.arrayContaining(['iam:CreateUser', 'iam:PutRolePermissionsBoundary', 'iam:DeleteRolePermissionsBoundary']),
     );

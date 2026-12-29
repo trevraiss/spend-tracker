@@ -7,7 +7,8 @@
   "scripts": {
     "synth": "cdk synth --quiet",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:update-policies": "vitest run -u test/security/policies.test.ts"
   },
   "devDependencies": {
     "aws-cdk": "2.1152.0",

@@ -6,7 +6,7 @@
 # It creates everything GitHub needs to deploy, and nothing else:
 #   - the GitHub OIDC identity provider (unless the account already has one)
 #   - SpendTrackerDeploy-<env>: assumed only by .github/workflows/deploy.yml in this repo's <env> environment;
-#     it can only assume the CDK bootstrap roles
+#     it can only assume the CDK bootstrap roles and run Access Analyzer policy checks
 #   - SpendTrackerBootstrap-<env>: assumed only by .github/workflows/bootstrap.yml; it can only manage the
 #     CDKToolkit stack
 #   - SpendTrackerBoundary: the permissions boundary on every role the app creates (G4)
@@ -327,7 +327,7 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       RoleName: !Sub 'SpendTrackerDeploy-${Environment}'
-      Description: !Sub 'Assumed only by deploy.yml in the ${Environment} environment of repository ${GitHubRepoId}. Can only assume the CDK bootstrap roles.'
+      Description: !Sub 'Assumed only by deploy.yml in the ${Environment} environment of repository ${GitHubRepoId}. Can only assume the CDK bootstrap roles and run Access Analyzer policy checks.'
       MaxSessionDuration: 3600
       PermissionsBoundary: !Ref PermissionsBoundaryForDeployRoles
       AssumeRolePolicyDocument:
@@ -351,7 +351,7 @@ Resources:
                   - !Sub 'repository_owner_id:${GitHubOwnerId}:repository_id:${GitHubRepoId}:environment:prod:job_workflow_ref:${GitHubOwner}/${GitHubRepo}/.github/workflows/deploy.yml@refs/tags/v*'
                   - !Sub 'repository_owner_id:${GitHubOwnerId}:repository_id:${GitHubRepoId}:environment:dev:job_workflow_ref:${GitHubOwner}/${GitHubRepo}/.github/workflows/deploy.yml@refs/heads/main'
       Policies:
-        - PolicyName: assume-cdk-roles-only
+        - PolicyName: assume-cdk-roles-and-check-policies
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
@@ -362,6 +362,15 @@ Resources:
                   - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-deploy-role-${AWS::AccountId}-*'
                   - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-file-publishing-role-${AWS::AccountId}-*'
                   - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-lookup-role-${AWS::AccountId}-*'
+              # Policy checks before cdk deploy (SEC-9). These analyse the documents sent to them and read
+              # nothing from the account.
+              - Sid: AccessAnalyzerPolicyChecks
+                Effect: Allow
+                Action:
+                  - access-analyzer:ValidatePolicy
+                  - access-analyzer:CheckNoNewAccess
+                  - access-analyzer:CheckAccessNotGranted
+                Resource: '*'
 
   # ---------------------------------------------------------------- Bootstrap role (G3, G4)
   BootstrapRole:
@@ -477,6 +486,9 @@ Resources:
               - iam:PassRole
               - iam:TagRole
               - iam:UpdateAssumeRolePolicy
+              - access-analyzer:ValidatePolicy
+              - access-analyzer:CheckNoNewAccess
+              - access-analyzer:CheckAccessNotGranted
             Resource: '*'
           - Sid: NeverOutsideTheToolkit
             Effect: Deny
@@ -487,6 +499,9 @@ Resources:
               - ecr:*
               - ssm:*
               - iam:*
+              - access-analyzer:ValidatePolicy
+              - access-analyzer:CheckNoNewAccess
+              - access-analyzer:CheckAccessNotGranted
             Resource: '*'
           - Sid: NoIdentityEscalation
             Effect: Deny

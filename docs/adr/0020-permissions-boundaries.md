@@ -22,7 +22,7 @@ Four policies, all created by the one-time setup stack and named `SpendTracker*`
   - changes to any `SpendTracker*` policy or to the GitHub roles
   - `organizations`, `account`, `sso` and `identitystore` actions
 - **`SpendTrackerCfnExecution`, the CloudFormation execution policy**, instead of `AdministratorAccess`. It allows the services the app uses. It may create roles, and attach or put policies on them, only for `SpendTracker-*` roles that carry `SpendTrackerBoundary`. `iam:PassRole` has no boundary condition key, so it is limited to `SpendTracker-*` roles and named services. It repeats the toolkit boundary's denials.
-- **`SpendTrackerDeployRolesBoundary`** on the two GitHub roles. It denies everything outside CloudFormation, S3, ECR, SSM, IAM and `sts:AssumeRole`, plus identity escalation.
+- **`SpendTrackerDeployRolesBoundary`** on the two GitHub roles. It denies everything outside CloudFormation, S3, ECR, SSM, IAM, `sts:AssumeRole` and the Access Analyzer policy-check actions, plus identity escalation.
 
 What CloudFormation can do is the intersection of the toolkit boundary and the execution policy. What any app role can do is the intersection of its own policy and the app boundary.
 

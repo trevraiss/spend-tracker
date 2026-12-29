@@ -1,0 +1,773 @@
+[
+  {
+    "id": "AlarmTopicKey",
+    "resourceType": "AWS::KMS::Key",
+    "policyType": {
+      "kind": "resource",
+      "validateAs": "AWS::KMS::Key"
+    },
+    "document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "AccountAdministers",
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": {
+              "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+            }
+          },
+          "Action": "kms:*",
+          "Resource": "*"
+        },
+        {
+          "Sid": "EventBridgePublishes",
+          "Effect": "Allow",
+          "Principal": {
+            "Service": "events.amazonaws.com"
+          },
+          "Action": [
+            "kms:Decrypt",
+            "kms:GenerateDataKey*"
+          ],
+          "Resource": "*",
+          "Condition": {
+            "StringEquals": {
+              "aws:SourceAccount": {
+                "Ref": "AWS::AccountId"
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "AlarmTopicPolicy",
+    "resourceType": "AWS::SNS::TopicPolicy",
+    "policyType": {
+      "kind": "resource",
+      "validateAs": "AWS::SNS::Topic"
+    },
+    "document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "EventBridgeFromThisAccount",
+          "Effect": "Allow",
+          "Principal": {
+            "Service": "events.amazonaws.com"
+          },
+          "Action": "sns:Publish",
+          "Resource": {
+            "Ref": "AlarmTopic"
+          },
+          "Condition": {
+            "StringEquals": {
+              "aws:SourceAccount": {
+                "Ref": "AWS::AccountId"
+              }
+            }
+          }
+        },
+        {
+          "Sid": "TlsOnly",
+          "Effect": "Deny",
+          "Principal": "*",
+          "Action": "sns:Publish",
+          "Resource": {
+            "Ref": "AlarmTopic"
+          },
+          "Condition": {
+            "Bool": {
+              "aws:SecureTransport": "false"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "BootstrapRole/attachments",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "other"
+    },
+    "document": {
+      "ManagedPolicyArns": null,
+      "PermissionsBoundary": {
+        "Ref": "PermissionsBoundaryForDeployRoles"
+      }
+    }
+  },
+  {
+    "id": "BootstrapRole/inline/cdk-toolkit-stack-only",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "identity"
+    },
+    "document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "ToolkitStack",
+          "Effect": "Allow",
+          "Action": [
+            "cloudformation:CreateChangeSet",
+            "cloudformation:DeleteChangeSet",
+            "cloudformation:DescribeChangeSet",
+            "cloudformation:DescribeStackEvents",
+            "cloudformation:DescribeStacks",
+            "cloudformation:ExecuteChangeSet",
+            "cloudformation:GetTemplate"
+          ],
+          "Resource": {
+            "Fn::Sub": "arn:${AWS::Partition}:cloudformation:*:${AWS::AccountId}:stack/CDKToolkit/*"
+          }
+        },
+        {
+          "Sid": "ToolkitBucketsAndRepos",
+          "Effect": "Allow",
+          "Action": [
+            "s3:*",
+            "ecr:*"
+          ],
+          "Resource": [
+            {
+              "Fn::Sub": "arn:${AWS::Partition}:s3:::cdk-hnb659fds-assets-${AWS::AccountId}-*"
+            },
+            {
+              "Fn::Sub": "arn:${AWS::Partition}:ecr:*:${AWS::AccountId}:repository/cdk-hnb659fds-container-assets-${AWS::AccountId}-*"
+            }
+          ]
+        },
+        {
+          "Sid": "ToolkitRolesWithBoundaryOnly",
+          "Effect": "Allow",
+          "Action": [
+            "iam:CreateRole",
+            "iam:PutRolePolicy",
+            "iam:AttachRolePolicy"
+          ],
+          "Resource": {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-*"
+          },
+          "Condition": {
+            "StringEquals": {
+              "iam:PermissionsBoundary": {
+                "Ref": "ToolkitBoundary"
+              }
+            }
+          }
+        },
+        {
+          "Sid": "ToolkitRoles",
+          "Effect": "Allow",
+          "Action": [
+            "iam:DeleteRole",
+            "iam:DeleteRolePolicy",
+            "iam:DetachRolePolicy",
+            "iam:GetRole",
+            "iam:GetRolePolicy",
+            "iam:PassRole",
+            "iam:TagRole",
+            "iam:UpdateAssumeRolePolicy"
+          ],
+          "Resource": {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-*"
+          }
+        },
+        {
+          "Sid": "ReadGuardRailPolicies",
+          "Effect": "Allow",
+          "Action": "iam:GetPolicy",
+          "Resource": [
+            {
+              "Ref": "PermissionsBoundary"
+            },
+            {
+              "Ref": "ToolkitBoundary"
+            },
+            {
+              "Ref": "CfnExecutionPolicy"
+            }
+          ]
+        },
+        {
+          "Sid": "ToolkitVersionParameter",
+          "Effect": "Allow",
+          "Action": [
+            "ssm:DeleteParameter",
+            "ssm:GetParameter*",
+            "ssm:PutParameter"
+          ],
+          "Resource": {
+            "Fn::Sub": "arn:${AWS::Partition}:ssm:*:${AWS::AccountId}:parameter/cdk-bootstrap/hnb659fds/*"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "BootstrapRole/trust",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "resource",
+      "validateAs": "AWS::IAM::AssumeRolePolicyDocument"
+    },
+    "document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "GitHubBootstrapWorkflowOnly",
+          "Effect": "Allow",
+          "Principal": {
+            "Federated": {
+              "Fn::If": [
+                "CreateProvider",
+                {
+                  "Ref": "GitHubOidcProvider"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+                }
+              ]
+            }
+          },
+          "Action": "sts:AssumeRoleWithWebIdentity",
+          "Condition": {
+            "StringEquals": {
+              "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+              "token.actions.githubusercontent.com:sub": {
+                "Fn::Sub": "repository_owner_id:${GitHubOwnerId}:repository_id:${GitHubRepoId}:environment:${Environment}:job_workflow_ref:${GitHubOwner}/${GitHubRepo}/.github/workflows/bootstrap.yml@refs/heads/main"
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "CfnExecutionPolicy",
+    "resourceType": "AWS::IAM::ManagedPolicy",
+    "policyType": {
+      "kind": "identity"
+    },
+    "document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "AppResources",
+          "Effect": "Allow",
+          "Action": [
+            "apigateway:*",
+            "budgets:*",
+            "cloudformation:*",
+            "cloudfront:*",
+            "cloudtrail:*",
+            "cloudwatch:*",
+            "cognito-idp:*",
+            "ec2:*",
+            "events:*",
+            "kms:*",
+            "lambda:*",
+            "logs:*",
+            "rds:*",
+            "s3:*",
+            "scheduler:*",
+            "secretsmanager:*",
+            "sns:*",
+            "ssm:GetParameter*",
+            "states:*"
+          ],
+          "Resource": "*"
+        },
+        {
+          "Sid": "CreateRolesOnlyWithTheBoundary",
+          "Effect": "Allow",
+          "Action": [
+            "iam:CreateRole",
+            "iam:PutRolePolicy",
+            "iam:AttachRolePolicy"
+          ],
+          "Resource": {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/SpendTracker-*"
+          },
+          "Condition": {
+            "StringEquals": {
+              "iam:PermissionsBoundary": {
+                "Ref": "PermissionsBoundary"
+              }
+            }
+          }
+        },
+        {
+          "Sid": "ManageOwnRoles",
+          "Effect": "Allow",
+          "Action": [
+            "iam:DeleteRole",
+            "iam:DeleteRolePolicy",
+            "iam:DetachRolePolicy",
+            "iam:GetRole",
+            "iam:GetRolePolicy",
+            "iam:ListAttachedRolePolicies",
+            "iam:ListRolePolicies",
+            "iam:TagRole",
+            "iam:UntagRole",
+            "iam:UpdateAssumeRolePolicy",
+            "iam:UpdateRoleDescription"
+          ],
+          "Resource": {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/SpendTracker-*"
+          }
+        },
+        {
+          "Sid": "PassOwnRolesToServices",
+          "Effect": "Allow",
+          "Action": "iam:PassRole",
+          "Resource": {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/SpendTracker-*"
+          },
+          "Condition": {
+            "StringEquals": {
+              "iam:PassedToService": [
+                "lambda.amazonaws.com",
+                "states.amazonaws.com",
+                "vpc-flow-logs.amazonaws.com",
+                "apigateway.amazonaws.com",
+                "events.amazonaws.com",
+                "scheduler.amazonaws.com"
+              ]
+            }
+          }
+        },
+        {
+          "Sid": "ServiceLinkedRoles",
+          "Effect": "Allow",
+          "Action": "iam:CreateServiceLinkedRole",
+          "Resource": "*",
+          "Condition": {
+            "StringEquals": {
+              "iam:AWSServiceName": [
+                "rds.amazonaws.com",
+                "cloudtrail.amazonaws.com",
+                "ops.apigateway.amazonaws.com"
+              ]
+            }
+          }
+        },
+        {
+          "Sid": "NoIdentityEscalation",
+          "Effect": "Deny",
+          "Action": [
+            "iam:CreateUser",
+            "iam:CreateAccessKey",
+            "iam:CreateLoginProfile",
+            "iam:UpdateLoginProfile",
+            "iam:CreateGroup",
+            "iam:DeleteRolePermissionsBoundary",
+            "iam:DeleteUserPermissionsBoundary",
+            "iam:PutUserPermissionsBoundary",
+            "organizations:*",
+            "account:*",
+            "sso:*",
+            "identitystore:*"
+          ],
+          "Resource": "*"
+        },
+        {
+          "Sid": "NoChangesToTheGuardRails",
+          "Effect": "Deny",
+          "Action": [
+            "iam:CreatePolicyVersion",
+            "iam:DeletePolicy",
+            "iam:DeletePolicyVersion",
+            "iam:SetDefaultPolicyVersion"
+          ],
+          "Resource": [
+            {
+              "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/SpendTracker*"
+            }
+          ]
+        },
+        {
+          "Sid": "NoChangesToTheDeployRoles",
+          "Effect": "Deny",
+          "Action": "iam:*",
+          "Resource": [
+            {
+              "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/SpendTrackerDeploy-*"
+            },
+            {
+              "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/SpendTrackerBootstrap-*"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "CfnExecutionPolicy/attachments",
+    "resourceType": "AWS::IAM::ManagedPolicy",
+    "policyType": {
+      "kind": "other"
+    },
+    "document": {
+      "Roles": null,
+      "Users": null,
+      "Groups": null
+    }
+  },
+  {
+    "id": "DeployRole/attachments",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "other"
+    },
+    "document": {
+      "ManagedPolicyArns": null,
+      "PermissionsBoundary": {
+        "Ref": "PermissionsBoundaryForDeployRoles"
+      }
+    }
+  },
+  {
+    "id": "DeployRole/inline/assume-cdk-roles-and-check-policies",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "identity"
+    },
+    "document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "CdkBootstrapRoles",
+          "Effect": "Allow",
+          "Action": "sts:AssumeRole",
+          "Resource": [
+            {
+              "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-deploy-role-${AWS::AccountId}-*"
+            },
+            {
+              "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-file-publishing-role-${AWS::AccountId}-*"
+            },
+            {
+              "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-lookup-role-${AWS::AccountId}-*"
+            }
+          ]
+        },
+        {
+          "Sid": "AccessAnalyzerPolicyChecks",
+          "Effect": "Allow",
+          "Action": [
+            "access-analyzer:ValidatePolicy",
+            "access-analyzer:CheckNoNewAccess",
+            "access-analyzer:CheckAccessNotGranted"
+          ],
+          "Resource": "*"
+        }
+      ]
+    }
+  },
+  {
+    "id": "DeployRole/trust",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "resource",
+      "validateAs": "AWS::IAM::AssumeRolePolicyDocument"
+    },
+    "document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "GitHubDeployWorkflowOnly",
+          "Effect": "Allow",
+          "Principal": {
+            "Federated": {
+              "Fn::If": [
+                "CreateProvider",
+                {
+                  "Ref": "GitHubOidcProvider"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+                }
+              ]
+            }
+          },
+          "Action": "sts:AssumeRoleWithWebIdentity",
+          "Condition": {
+            "StringEquals": {
+              "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
+            },
+            "StringLike": {
+              "token.actions.githubusercontent.com:sub": {
+                "Fn::If": [
+                  "IsProd",
+                  {
+                    "Fn::Sub": "repository_owner_id:${GitHubOwnerId}:repository_id:${GitHubRepoId}:environment:prod:job_workflow_ref:${GitHubOwner}/${GitHubRepo}/.github/workflows/deploy.yml@refs/tags/v*"
+                  },
+                  {
+                    "Fn::Sub": "repository_owner_id:${GitHubOwnerId}:repository_id:${GitHubRepoId}:environment:dev:job_workflow_ref:${GitHubOwner}/${GitHubRepo}/.github/workflows/deploy.yml@refs/heads/main"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "PermissionsBoundary",
+    "resourceType": "AWS::IAM::ManagedPolicy",
+    "policyType": {
+      "kind": "identity"
+    },
+    "document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "AppServices",
+          "Effect": "Allow",
+          "Action": [
+            "bedrock:InvokeModel",
+            "cloudfront:CreateInvalidation",
+            "cloudfront:GetInvalidation",
+            "cloudwatch:PutMetricData",
+            "cognito-idp:Admin*",
+            "cognito-idp:ListUsers",
+            "ec2:AuthorizeSecurityGroupEgress",
+            "ec2:AuthorizeSecurityGroupIngress",
+            "ec2:RevokeSecurityGroupEgress",
+            "ec2:RevokeSecurityGroupIngress",
+            "ec2:DescribeSecurityGroups",
+            "events:PutEvents",
+            "kms:Decrypt",
+            "kms:Encrypt",
+            "kms:GenerateDataKey*",
+            "kms:DescribeKey",
+            "lambda:InvokeFunction",
+            "logs:CreateLogGroup",
+            "logs:CreateLogStream",
+            "logs:DescribeLogGroups",
+            "logs:DescribeLogStreams",
+            "logs:PutLogEvents",
+            "rds-data:*",
+            "s3:Abort*",
+            "s3:DeleteObject*",
+            "s3:GetBucket*",
+            "s3:GetObject*",
+            "s3:List*",
+            "s3:PutObject*",
+            "secretsmanager:GetSecretValue",
+            "secretsmanager:DescribeSecret",
+            "states:StartExecution",
+            "states:SendTask*",
+            "xray:PutTelemetryRecords",
+            "xray:PutTraceSegments"
+          ],
+          "Resource": "*"
+        },
+        {
+          "Sid": "NoIdentityOrAccountAdministration",
+          "Effect": "Deny",
+          "Action": [
+            "iam:*",
+            "organizations:*",
+            "account:*",
+            "sts:AssumeRole",
+            "sso:*",
+            "identitystore:*"
+          ],
+          "Resource": "*"
+        }
+      ]
+    }
+  },
+  {
+    "id": "PermissionsBoundary/attachments",
+    "resourceType": "AWS::IAM::ManagedPolicy",
+    "policyType": {
+      "kind": "other"
+    },
+    "document": {
+      "Roles": null,
+      "Users": null,
+      "Groups": null
+    }
+  },
+  {
+    "id": "PermissionsBoundaryForDeployRoles",
+    "resourceType": "AWS::IAM::ManagedPolicy",
+    "policyType": {
+      "kind": "identity"
+    },
+    "document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "CdkOnly",
+          "Effect": "Allow",
+          "Action": [
+            "sts:AssumeRole",
+            "cloudformation:*",
+            "s3:*",
+            "ecr:*",
+            "ssm:*",
+            "iam:CreateRole",
+            "iam:PutRolePolicy",
+            "iam:AttachRolePolicy",
+            "iam:DeleteRole",
+            "iam:DeleteRolePolicy",
+            "iam:DetachRolePolicy",
+            "iam:GetRole",
+            "iam:GetRolePolicy",
+            "iam:GetPolicy",
+            "iam:PassRole",
+            "iam:TagRole",
+            "iam:UpdateAssumeRolePolicy",
+            "access-analyzer:ValidatePolicy",
+            "access-analyzer:CheckNoNewAccess",
+            "access-analyzer:CheckAccessNotGranted"
+          ],
+          "Resource": "*"
+        },
+        {
+          "Sid": "NeverOutsideTheToolkit",
+          "Effect": "Deny",
+          "NotAction": [
+            "sts:AssumeRole",
+            "cloudformation:*",
+            "s3:*",
+            "ecr:*",
+            "ssm:*",
+            "iam:*",
+            "access-analyzer:ValidatePolicy",
+            "access-analyzer:CheckNoNewAccess",
+            "access-analyzer:CheckAccessNotGranted"
+          ],
+          "Resource": "*"
+        },
+        {
+          "Sid": "NoIdentityEscalation",
+          "Effect": "Deny",
+          "Action": [
+            "iam:CreateUser",
+            "iam:CreateAccessKey",
+            "iam:CreateLoginProfile",
+            "iam:DeleteRolePermissionsBoundary",
+            "iam:PutRolePermissionsBoundary",
+            "organizations:*",
+            "account:*"
+          ],
+          "Resource": "*"
+        }
+      ]
+    }
+  },
+  {
+    "id": "PermissionsBoundaryForDeployRoles/attachments",
+    "resourceType": "AWS::IAM::ManagedPolicy",
+    "policyType": {
+      "kind": "other"
+    },
+    "document": {
+      "Roles": null,
+      "Users": null,
+      "Groups": null
+    }
+  },
+  {
+    "id": "ToolkitBoundary",
+    "resourceType": "AWS::IAM::ManagedPolicy",
+    "policyType": {
+      "kind": "identity"
+    },
+    "document": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "EverythingExceptTheDenialsBelow",
+          "Effect": "Allow",
+          "Action": "*",
+          "Resource": "*"
+        },
+        {
+          "Sid": "NewRolesMustCarryTheAppBoundary",
+          "Effect": "Deny",
+          "Action": [
+            "iam:CreateRole",
+            "iam:PutRolePermissionsBoundary"
+          ],
+          "Resource": "*",
+          "Condition": {
+            "StringNotEquals": {
+              "iam:PermissionsBoundary": {
+                "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/SpendTrackerBoundary"
+              }
+            }
+          }
+        },
+        {
+          "Sid": "NoUsersKeysOrAccountChanges",
+          "Effect": "Deny",
+          "Action": [
+            "iam:CreateUser",
+            "iam:CreateAccessKey",
+            "iam:CreateLoginProfile",
+            "iam:UpdateLoginProfile",
+            "iam:DeleteRolePermissionsBoundary",
+            "iam:DeleteUserPermissionsBoundary",
+            "iam:PutUserPermissionsBoundary",
+            "organizations:*",
+            "account:*",
+            "sso:*",
+            "identitystore:*"
+          ],
+          "Resource": "*"
+        },
+        {
+          "Sid": "NoChangesToTheGuardRails",
+          "Effect": "Deny",
+          "Action": [
+            "iam:CreatePolicyVersion",
+            "iam:DeletePolicy",
+            "iam:DeletePolicyVersion",
+            "iam:SetDefaultPolicyVersion"
+          ],
+          "Resource": [
+            {
+              "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/SpendTracker*"
+            }
+          ]
+        },
+        {
+          "Sid": "NoChangesToTheDeployRoles",
+          "Effect": "Deny",
+          "Action": "iam:*",
+          "Resource": [
+            {
+              "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/SpendTrackerDeploy-*"
+            },
+            {
+              "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/SpendTrackerBootstrap-*"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "ToolkitBoundary/attachments",
+    "resourceType": "AWS::IAM::ManagedPolicy",
+    "policyType": {
+      "kind": "other"
+    },
+    "document": {
+      "Roles": null,
+      "Users": null,
+      "Groups": null
+    }
+  }
+]

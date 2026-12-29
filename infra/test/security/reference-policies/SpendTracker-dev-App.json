@@ -1,0 +1,467 @@
+[
+  {
+    "id": "ApiFunctionRoleF04A0202/attachments",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "other"
+    },
+    "document": {
+      "ManagedPolicyArns": null,
+      "PermissionsBoundary": {
+        "Fn::Join": [
+          "",
+          [
+            "arn:aws:iam::",
+            {
+              "Ref": "AWS::AccountId"
+            },
+            ":policy/SpendTrackerBoundary"
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "id": "ApiFunctionRoleF04A0202/inline/api",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "identity"
+    },
+    "document": {
+      "Statement": [
+        {
+          "Action": [
+            "logs:CreateLogStream",
+            "logs:PutLogEvents"
+          ],
+          "Effect": "Allow",
+          "Resource": [
+            {
+              "Fn::GetAtt": [
+                "ApiFunctionLogs0D7A2434",
+                "Arn"
+              ]
+            },
+            {
+              "Fn::Join": [
+                "",
+                [
+                  {
+                    "Fn::GetAtt": [
+                      "ApiFunctionLogs0D7A2434",
+                      "Arn"
+                    ]
+                  },
+                  ":log-stream:*"
+                ]
+              ]
+            }
+          ],
+          "Sid": "Logs"
+        },
+        {
+          "Action": [
+            "rds-data:BatchExecuteStatement",
+            "rds-data:BeginTransaction",
+            "rds-data:CommitTransaction",
+            "rds-data:ExecuteStatement",
+            "rds-data:RollbackTransaction"
+          ],
+          "Effect": "Allow",
+          "Resource": {
+            "Fn::Join": [
+              "",
+              [
+                "arn:aws:rds:ap-southeast-2:",
+                {
+                  "Ref": "AWS::AccountId"
+                },
+                ":cluster:",
+                {
+                  "Fn::ImportValue": "SpendTracker-dev-Data:ExportsOutputRefClusterEB0386A796A0E3FE"
+                }
+              ]
+            ]
+          },
+          "Sid": "DataApi"
+        },
+        {
+          "Action": "secretsmanager:GetSecretValue",
+          "Effect": "Allow",
+          "Resource": [
+            {
+              "Fn::ImportValue": "SpendTracker-dev-Data:ExportsOutputRefAppUser56EEC556034B075E"
+            },
+            {
+              "Ref": "OriginVerifyED6A82E8"
+            }
+          ],
+          "Sid": "Secrets"
+        },
+        {
+          "Action": "kms:Decrypt",
+          "Condition": {
+            "StringEquals": {
+              "kms:ViaService": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "secretsmanager.",
+                    {
+                      "Ref": "AWS::Region"
+                    },
+                    ".amazonaws.com"
+                  ]
+                ]
+              }
+            }
+          },
+          "Effect": "Allow",
+          "Resource": {
+            "Fn::ImportValue": "SpendTracker-dev-Keys:ExportsOutputFnGetAttDataKey17AFBB84ArnCE2A1BC6"
+          },
+          "Sid": "DecryptSecretsOnly"
+        }
+      ],
+      "Version": "2012-10-17"
+    }
+  },
+  {
+    "id": "ApiFunctionRoleF04A0202/trust",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "resource",
+      "validateAs": "AWS::IAM::AssumeRolePolicyDocument"
+    },
+    "document": {
+      "Statement": [
+        {
+          "Action": "sts:AssumeRole",
+          "Effect": "Allow",
+          "Principal": {
+            "Service": "lambda.amazonaws.com"
+          }
+        }
+      ],
+      "Version": "2012-10-17"
+    }
+  },
+  {
+    "id": "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiBServiceRoleBA21DBC1/attachments",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "other"
+    },
+    "document": {
+      "ManagedPolicyArns": [
+        {
+          "Fn::Join": [
+            "",
+            [
+              "arn:",
+              {
+                "Ref": "AWS::Partition"
+              },
+              ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+            ]
+          ]
+        }
+      ],
+      "PermissionsBoundary": {
+        "Fn::Join": [
+          "",
+          [
+            "arn:aws:iam::",
+            {
+              "Ref": "AWS::AccountId"
+            },
+            ":policy/SpendTrackerBoundary"
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "id": "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiBServiceRoleBA21DBC1/trust",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "resource",
+      "validateAs": "AWS::IAM::AssumeRolePolicyDocument"
+    },
+    "document": {
+      "Statement": [
+        {
+          "Action": "sts:AssumeRole",
+          "Effect": "Allow",
+          "Principal": {
+            "Service": "lambda.amazonaws.com"
+          }
+        }
+      ],
+      "Version": "2012-10-17"
+    }
+  },
+  {
+    "id": "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiBServiceRoleDefaultPolicy96C3E726",
+    "resourceType": "AWS::IAM::Policy",
+    "policyType": {
+      "kind": "identity"
+    },
+    "document": {
+      "Statement": [
+        {
+          "Action": [
+            "s3:GetBucket*",
+            "s3:GetObject*",
+            "s3:List*"
+          ],
+          "Effect": "Allow",
+          "Resource": [
+            {
+              "Fn::Join": [
+                "",
+                [
+                  "arn:aws:s3:::",
+                  {
+                    "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-ap-southeast-2"
+                  },
+                  "/*"
+                ]
+              ]
+            },
+            {
+              "Fn::Join": [
+                "",
+                [
+                  "arn:aws:s3:::",
+                  {
+                    "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-ap-southeast-2"
+                  }
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "Action": [
+            "s3:Abort*",
+            "s3:DeleteObject*",
+            "s3:GetBucket*",
+            "s3:GetObject*",
+            "s3:List*",
+            "s3:PutObject",
+            "s3:PutObjectLegalHold",
+            "s3:PutObjectRetention",
+            "s3:PutObjectTagging",
+            "s3:PutObjectVersionTagging"
+          ],
+          "Effect": "Allow",
+          "Resource": [
+            {
+              "Fn::GetAtt": [
+                "Web3C8945DB",
+                "Arn"
+              ]
+            },
+            {
+              "Fn::Join": [
+                "",
+                [
+                  {
+                    "Fn::GetAtt": [
+                      "Web3C8945DB",
+                      "Arn"
+                    ]
+                  },
+                  "/*"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "Action": [
+            "cloudfront:CreateInvalidation",
+            "cloudfront:GetInvalidation"
+          ],
+          "Effect": "Allow",
+          "Resource": "*"
+        }
+      ],
+      "Version": "2012-10-17"
+    }
+  },
+  {
+    "id": "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiBServiceRoleDefaultPolicy96C3E726/attachments",
+    "resourceType": "AWS::IAM::Policy",
+    "policyType": {
+      "kind": "other"
+    },
+    "document": {
+      "Roles": [
+        {
+          "Ref": "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C512MiBServiceRoleBA21DBC1"
+        }
+      ],
+      "Users": null,
+      "Groups": null
+    }
+  },
+  {
+    "id": "HttpApiANYapiproxyApiPermission2930B963",
+    "resourceType": "AWS::Lambda::Permission",
+    "policyType": {
+      "kind": "other"
+    },
+    "document": {
+      "Action": "lambda:InvokeFunction",
+      "FunctionName": {
+        "Fn::GetAtt": [
+          "ApiFunctionCE271BD4",
+          "Arn"
+        ]
+      },
+      "Principal": "apigateway.amazonaws.com",
+      "SourceArn": {
+        "Fn::Join": [
+          "",
+          [
+            "arn:aws:execute-api:ap-southeast-2:",
+            {
+              "Ref": "AWS::AccountId"
+            },
+            ":",
+            {
+              "Ref": "HttpApiF5A9A8A7"
+            },
+            "/*/*/api/{proxy+}"
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "id": "HttpApiGETapihealthApiPermission9BF33247",
+    "resourceType": "AWS::Lambda::Permission",
+    "policyType": {
+      "kind": "other"
+    },
+    "document": {
+      "Action": "lambda:InvokeFunction",
+      "FunctionName": {
+        "Fn::GetAtt": [
+          "ApiFunctionCE271BD4",
+          "Arn"
+        ]
+      },
+      "Principal": "apigateway.amazonaws.com",
+      "SourceArn": {
+        "Fn::Join": [
+          "",
+          [
+            "arn:aws:execute-api:ap-southeast-2:",
+            {
+              "Ref": "AWS::AccountId"
+            },
+            ":",
+            {
+              "Ref": "HttpApiF5A9A8A7"
+            },
+            "/*/*/api/health"
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "id": "WebPolicy83ABEB90",
+    "resourceType": "AWS::S3::BucketPolicy",
+    "policyType": {
+      "kind": "resource",
+      "validateAs": "AWS::S3::Bucket"
+    },
+    "document": {
+      "Statement": [
+        {
+          "Action": "s3:*",
+          "Condition": {
+            "Bool": {
+              "aws:SecureTransport": "false"
+            }
+          },
+          "Effect": "Deny",
+          "Principal": {
+            "AWS": "*"
+          },
+          "Resource": [
+            {
+              "Fn::GetAtt": [
+                "Web3C8945DB",
+                "Arn"
+              ]
+            },
+            {
+              "Fn::Join": [
+                "",
+                [
+                  {
+                    "Fn::GetAtt": [
+                      "Web3C8945DB",
+                      "Arn"
+                    ]
+                  },
+                  "/*"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "Action": "s3:GetObject",
+          "Condition": {
+            "StringEquals": {
+              "AWS:SourceArn": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition"
+                    },
+                    ":cloudfront::",
+                    {
+                      "Ref": "AWS::AccountId"
+                    },
+                    ":distribution/",
+                    {
+                      "Ref": "Distribution830FAC52"
+                    }
+                  ]
+                ]
+              }
+            }
+          },
+          "Effect": "Allow",
+          "Principal": {
+            "Service": "cloudfront.amazonaws.com"
+          },
+          "Resource": {
+            "Fn::Join": [
+              "",
+              [
+                {
+                  "Fn::GetAtt": [
+                    "Web3C8945DB",
+                    "Arn"
+                  ]
+                },
+                "/*"
+              ]
+            ]
+          }
+        }
+      ],
+      "Version": "2012-10-17"
+    }
+  }
+]
