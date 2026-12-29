@@ -348,7 +348,8 @@ Convert to upper case and NFKC-normalise. Remove card masks (`\d{4}[X*]{4,}\d{4}
   - **IAM Access Analyzer (deploy, before `cdk deploy`)**, using the deploy role, which has only the three check actions for this:
     - `validate-policy` on every extracted document: errors or security warnings stop the deploy.
     - `check-access-not-granted` against a committed list of actions no app role may have (for example `iam:CreateUser`, `iam:PassRole`, `kms:ScheduleKeyDeletion`): any match stops the deploy.
-    - `check-no-new-access` against the reference policies of the release currently deployed in that environment. Widenings are listed in the job summary, so the `prod` reviewer sees them before approving.
+    - `check-no-new-access` between the reference policies at the previously deployed ref and now: the previous release tag for releases, and the previous `main` commit for dev deploys from `main`. Widenings are listed in the job summary, so the `prod` reviewer sees them before approving.
+    - The templates contain CloudFormation functions (`Ref`, `Fn::Join` and so on), so `infra/src/access-analyzer.ts` resolves them with placeholder values first, as AWS's `cfn-policy-validator` does.
   - **Why Access Analyzer isn't a PR check:** it's an AWS API and needs credentials. A PR workflow runs the PR's own copy of the workflow file, so any role PRs can use is effectively controlled by whoever opens the PR. Fork PRs get no OIDC token at all, and the role ARN would put the account ID in public logs (G2). The offline snapshot check gives the review-time visibility; Access Analyzer gives the semantic check before anything reaches AWS. ADR-0014 records this with the other per-stage gates.
 
 ### 7.3 Secrets
@@ -505,7 +506,7 @@ Check that the chosen `modelId` is offered in `bedrockRegion` before deploying (
 | **Deployer** (other households) | Fork or "Use this template" → one-time AWS setup → set the environment config → run **Release** | A browser, a GitHub account and an AWS account. **No local tools.** |
 
 **One-time AWS setup** (for each account):
-1. Download `aws-setup.yaml` from the **GitHub release you're deploying**. You can verify it with `gh attestation verify`, or by comparing the published SHA-256. Then create a stack from it in the CloudFormation console. Quick-create links need S3-hosted templates, so we don't use them. The template's parameters are the environment (`dev` or `prod`), and the repo's **numeric owner ID and repo ID**, which the README explains how to find. The template creates:
+1. Download `aws-setup.yaml` from the **GitHub release you're deploying**. You can verify it with `gh attestation verify`, or by comparing the published SHA-256. (The maintainer's dev account is set up before any release exists, from the file at a reviewed commit on `main`.) Then create a stack from it in the CloudFormation console. Quick-create links need S3-hosted templates, so we don't use them. The template's parameters are the environment (`dev` or `prod`), and the repo's **numeric owner ID and repo ID**, which the README explains how to find. The template creates:
    - the GitHub OIDC identity provider
    - a `SpendTrackerDeploy-<env>` role, whose trust policy requires `aud = sts.amazonaws.com` and a `sub` built from **immutable IDs**:
      `repository_owner_id:<id>:repository_id:<id>:environment:<env>:job_workflow_ref:<owner>/<repo>/.github/workflows/deploy.yml@<ref>`.
@@ -514,7 +515,8 @@ Check that the chosen `modelId` is offered in `bedrockRegion` before deploying (
    - the permissions boundaries and the CloudFormation execution policy (§7.2)
    - EventBridge rules and an SNS topic for deploy alarms (§9.2, G1)
 2. Customise the repo's OIDC subject claim to the same keys. The README gives the one-off `gh api` command, and the preflight check confirms it.
-3. Run the **Bootstrap** workflow. It runs `cdk bootstrap` through the bootstrap role, with `--cloudformation-execution-policies` set to `SpendTrackerCfnExecution` (scoped to the services this app uses, not `AdministratorAccess`) and the toolkit boundary on every bootstrap role (§7.2).
+3. In the repo's GitHub environment (`dev` or `prod`), set the variables `AWS_DEPLOY_ROLE_ARN` and `AWS_BOOTSTRAP_ROLE_ARN` from the stack's outputs, and the secret `DEPLOY_CONFIG` (the deployment config JSON, §9). In the upstream repo, the repository variable `DEPLOY_DEV=true` turns on dev deploys from `main` and from releases. Deployers' copies leave it unset and deploy releases to prod only.
+4. Run the **Bootstrap** workflow. It runs `cdk bootstrap` through the bootstrap role, with `--cloudformation-execution-policies` set to `SpendTrackerCfnExecution` (scoped to the services this app uses, not `AdministratorAccess`) and the toolkit boundary on every bootstrap role (§7.2).
 
 **How "CI-only deploys" is enforced:**
 - **There's no deploy script** in `package.json`. The CDK app refuses to run `deploy` unless `GITHUB_ACTIONS=true` *and* the artifacts' attestation checks out.
@@ -596,7 +598,7 @@ GitHub is now **part of the production trust boundary**: whoever controls `main`
   - the OIDC subject claim template is customised
   - default workflow permissions are read-only, where the token is allowed to read them
 
-  **Prod fails closed.** Any check that can't be read is listed in the job summary as a manual item, and in prod it needs the reviewer to tick an explicit acknowledgement. A weekly scheduled run reports settings drift.
+  A setting that's readable and wrong fails the deploy, in dev and prod. **Prod fails closed:** an unexpected API response fails it too. A setting the workflow token isn't allowed to read (some need admin access) is listed in the job summary as a manual item. The preflight job runs before the environment gate, so the `prod` reviewer sees the summary first, and **approving the prod deployment is the acknowledgement**. A weekly scheduled run reports settings drift.
 
 #### Dev environment (G9)
 - **Dev never holds real data.** It's seeded only with synthetic fixtures, the UI shows a permanent "DEV: synthetic data only" banner, and the deployment guide says not to import real statements into dev.

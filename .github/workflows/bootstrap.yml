@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Manual, once per account: cdk bootstrap through the SpendTrackerBootstrap-<env> role (solution design §9.1,
+# §7.2, ADR-0020). Runs only from main, the only ref the bootstrap role trusts (ADR-0019).
+#
+# - CloudFormation deploys with SpendTrackerCfnExecution, never AdministratorAccess.
+# - Every bootstrap role, including CloudFormation's own, carries SpendTrackerToolkitBoundary.
+
+name: bootstrap
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: The GitHub environment (and AWS account) to bootstrap
+        type: choice
+        options: [dev, prod]
+        required: true
+
+permissions: {}
+
+jobs:
+  bootstrap:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write # assume SpendTrackerBootstrap-<env> through GitHub OIDC
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+      - id: config
+        name: Region from the deployment config
+        env:
+          DEPLOY_CONFIG: ${{ secrets.DEPLOY_CONFIG }}
+        run: node ci/src/deploy-region.ts
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_BOOTSTRAP_ROLE_ARN }}
+          aws-region: ${{ steps.config.outputs.region }}
+          mask-aws-account-id: true
+          role-duration-seconds: 3600
+      - name: cdk bootstrap
+        working-directory: infra
+        shell: bash
+        env:
+          REGION: ${{ steps.config.outputs.region }}
+        run: |
+          account="$(aws sts get-caller-identity --query Account --output text)"
+          echo "::add-mask::$account"
+          npx cdk bootstrap "aws://$account/$REGION" \
+            --cloudformation-execution-policies "arn:aws:iam::$account:policy/SpendTrackerCfnExecution" \
+            --custom-permissions-boundary SpendTrackerToolkitBoundary \
+            --apply-permissions-boundary-to-all-roles \
+            --termination-protection 2>&1 | node ../ci/src/redact-stream.ts

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
 # Reusable: builds the deployable artifacts once, scans them, attests them and uploads them as one workflow
-# artifact (solution design §9 CI step 6, ADR-0021). Called by main.yml and release.yml; deploy.yml verifies the
+# artifact (solution design §9 CI step 6, ADR-0021). It also carries deploy/aws-setup.yaml, so the release
+# asset deployers download is attested too. Called by main.yml and release.yml; deploy.yml verifies the
 # attestations before using anything.
 #
 # - No caches anywhere (SEC-17): a poisoned cache can't reach a release. Clean npm ci; locked NuGet restore.
@@ -96,7 +97,8 @@ jobs:
       - name: Assemble
         run: |
           out="$RUNNER_TEMP/deployable"
-          mkdir -p "$out/web"
+          mkdir -p "$out/web" "$out/setup"
+          cp deploy/aws-setup.yaml "$out/setup/aws-setup.yaml"
           cp -r web/react/dist "$out/web/react"
           cp -r web/angular/dist/browser "$out/web/angular"
           npm sbom --sbom-format cyclonedx --omit dev --workspace web/react > "$out/sbom/web-react.cdx.json"
@@ -104,11 +106,12 @@ jobs:
           test -x "$out/api/bootstrap"
           test -f "$out/web/react/index.html"
           test -f "$out/web/angular/index.html"
+          test -f "$out/setup/aws-setup.yaml"
       - run: node ci/src/install-tool.ts gitleaks
       - name: Leak scan before upload (SEC-18a)
         run: |
           out="$RUNNER_TEMP/deployable"
-          node ci/src/leak-scan.ts "$out/api" "$out/web"
+          node ci/src/leak-scan.ts "$out/api" "$out/web" "$out/setup"
           node ci/src/leak-scan.ts --skip email "$out/sbom"
           gitleaks dir --redact --no-banner --exit-code 1 "$out"
       - name: Checksums

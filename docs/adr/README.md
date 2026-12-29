@@ -26,12 +26,12 @@ Each ADR explains one significant decision: the context, what we decided, the al
 | 11 | [Deny-by-default authorisation with route inventory and role matrix](0011-deny-by-default-authorisation.md) | Accepted |
 | 12 | [`Sql` value type and banned-API analyzer as the only way to build SQL](0012-sql-type-and-banned-api-analyzer.md) | Accepted |
 | 13 | AI output treated as untrusted input | Not yet written (M3) |
-| 14 | Security gates per stage | Not yet written (CI) |
+| 14 | [Security gates per stage, with no AWS access before deploy](0014-security-gates-per-stage.md) | Accepted |
 | 15 | [AGPL-3.0-only licence with built-in source link](0015-agpl-licence.md) | Accepted |
-| 16 | Only CI builds deployable artifacts | Not yet written (CI) |
-| 17 | Deployers use forks or template copies with GitHub OIDC | Not yet written (CI) |
-| 18 | GitHub inside the production trust boundary | Not yet written (CI) |
+| 16 | [Only CI builds deployable artifacts](0016-only-ci-builds-deployable-artifacts.md) | Accepted |
+| 17 | [Deployers use their own fork or template copy, with GitHub OIDC and environment config](0017-deployers-use-own-repo-with-oidc.md) | Accepted |
+| 18 | [GitHub is part of the production trust boundary](0018-github-in-trust-boundary.md) | Accepted |
 | 19 | [OIDC trust pinned to immutable IDs and one workflow file](0019-oidc-trust-immutable-ids.md) | Accepted |
 | 20 | [Permissions boundaries on every role, with a narrow one for the app](0020-permissions-boundaries.md) | Accepted |
 | 21 | [Build artifacts carry no config; settings arrive at deploy time](0021-config-free-artifacts.md) | Accepted |
-| 22 | Deployers deploy only tagged, attested releases | Not yet written (CI) |
+| 22 | [Deployers deploy only tagged, attested releases](0022-deployers-deploy-releases-only.md) | Accepted |

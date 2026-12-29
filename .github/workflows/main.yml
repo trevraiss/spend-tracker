@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# On main: build once, then deploy those exact artifacts to dev (solution design §9 CI steps 6-7).
+# Only where the repository variable DEPLOY_DEV is "true" (the upstream repo). Deployers' copies deploy
+# releases only (§9.2, G7), so this does nothing there.
+
+name: main
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: main
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: vars.DEPLOY_DEV == 'true'
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+      id-token: write # Sigstore signing in build.yml
+      attestations: write
+
+  deploy-dev:
+    needs: build
+    uses: ./.github/workflows/deploy.yml
+    permissions:
+      contents: read
+      actions: read
+      id-token: write # AWS deploy role in deploy.yml
+      attestations: read
+    with:
+      environment: dev
+      artifact-name: ${{ needs.build.outputs.artifact-name }}
+      previous-ref: ${{ github.event.before }}
