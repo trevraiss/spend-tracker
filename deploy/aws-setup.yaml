@@ -410,6 +410,7 @@ Resources:
                   - cloudformation:DescribeStacks
                   - cloudformation:ExecuteChangeSet
                   - cloudformation:GetTemplate
+                  - cloudformation:UpdateTerminationProtection # cdk bootstrap --termination-protection
                 Resource: !Sub 'arn:${AWS::Partition}:cloudformation:*:${AWS::AccountId}:stack/CDKToolkit/*'
               - Sid: ToolkitBucketsAndRepos
                 Effect: Allow
