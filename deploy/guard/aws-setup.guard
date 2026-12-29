@@ -39,7 +39,7 @@ rule oidc_subject_is_pinned when %roles !empty {
         %subs !empty <<OIDC trust must condition on sub>>
         %subs.'Fn::Sub' == /^repository_owner_id:\$\{GitHubOwnerId\}:repository_id:\$\{GitHubRepoId\}:environment:(dev|prod|\$\{Environment\}):job_workflow_ref:\$\{GitHubOwner\}\/\$\{GitHubRepo\}\/\.github\/workflows\/(deploy|bootstrap)\.yml@refs\/(heads\/main|tags\/v\*)$/ or
         %subs.'Fn::If'[1].'Fn::Sub' == /^repository_owner_id:\$\{GitHubOwnerId\}:repository_id:\$\{GitHubRepoId\}:environment:(dev|prod):job_workflow_ref:\$\{GitHubOwner\}\/\$\{GitHubRepo\}\/\.github\/workflows\/deploy\.yml@refs\/(heads\/main|tags\/v\*)$/
-            <<sub must be repository_owner_id:<id>:repository_id:<id>:environment:<env>:job_workflow_ref:<deploy.yml|bootstrap.yml>@<main|v*>>>
+            <<sub must pin the numeric owner and repo IDs, the environment, and deploy.yml or bootstrap.yml on main or v* tags>>
         %subs.'Fn::Sub' exists or
         %subs.'Fn::If'[2].'Fn::Sub' == /^repository_owner_id:\$\{GitHubOwnerId\}:repository_id:\$\{GitHubRepoId\}:environment:(dev|prod):job_workflow_ref:\$\{GitHubOwner\}\/\$\{GitHubRepo\}\/\.github\/workflows\/deploy\.yml@refs\/(heads\/main|tags\/v\*)$/
             <<both branches of a conditional sub must be pinned the same way>>
