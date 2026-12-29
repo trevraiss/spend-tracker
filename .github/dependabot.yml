@@ -54,3 +54,8 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # Stay on the LTS SDK (.NET 10, supported to November 2028). A new major SDK is a deliberate,
+    # reviewed change (Native AOT is sensitive to it), not a Dependabot PR. Remove this to move to .NET 12 LTS.
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
