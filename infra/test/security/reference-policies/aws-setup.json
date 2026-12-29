@@ -119,7 +119,8 @@
             "cloudformation:DescribeStackEvents",
             "cloudformation:DescribeStacks",
             "cloudformation:ExecuteChangeSet",
-            "cloudformation:GetTemplate"
+            "cloudformation:GetTemplate",
+            "cloudformation:UpdateTerminationProtection"
           ],
           "Resource": {
             "Fn::Sub": "arn:${AWS::Partition}:cloudformation:*:${AWS::AccountId}:stack/CDKToolkit/*"
