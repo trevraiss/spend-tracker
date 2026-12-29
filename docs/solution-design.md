@@ -766,7 +766,7 @@ Every threat in §7.1 has a **design control** and at least one **automated test
 **SEC-19: OIDC trust and deploy-role scope (G3, G4).**
 - *Control:* `aws-setup.yaml`, the permissions boundary and the execution policy (§7.2, §9.1).
 - *Tests:*
-  - (a) **cfn-lint** and **cfn-guard** (`deploy/guard/aws-setup.guard`) on `aws-setup.yaml`: `aud` checked, `sub` built from numeric IDs and `deploy.yml` or `bootstrap.yml`, no wildcard owner or repo, separate roles for each environment, the boundaries' denials, and role creation only with the boundary. `infra/test/security/aws-setup.test.ts` checks the same properties in `npm test`, so they're checked even where cfn-guard isn't installed. (PR)
+  - (a) **cfn-lint** and **cfn-guard** (`deploy/guard/aws-setup.guard`) on `aws-setup.yaml`: `aud` checked, `sub` built from numeric IDs and `deploy.yml` or `bootstrap.yml`, no wildcard owner or repo, separate roles for each environment, the boundaries' denials, and role creation only with the boundary. cfn-lint and cfn-guard run **in CI only**: the PR workflow downloads pinned releases and verifies their checksums, and developers don't install them. `infra/test/security/aws-setup.test.ts` checks the same properties in `npm test`, so they're checked locally too. (PR)
   - (b) CDK assertions: every IAM role the app creates has the boundary. (PR)
   - (c) Live negative tests, each expecting `AccessDenied` (Dev):
     - assuming the dev role from a workflow on a non-`main` branch

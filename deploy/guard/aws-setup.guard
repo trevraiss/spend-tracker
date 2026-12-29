@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
 # cfn-guard rules for deploy/aws-setup.yaml (SEC-19a, solution design §7.2, ADR-0019, ADR-0020).
-# Run: cfn-guard validate --rules deploy/guard/aws-setup.guard --data deploy/aws-setup.yaml
+# Runs in CI only (the PR workflow downloads a pinned, checksum-verified cfn-guard release):
+#   cfn-guard validate --rules deploy/guard/aws-setup.guard --data deploy/aws-setup.yaml
 #
-# infra/test/security/aws-setup.test.ts checks the same properties in the npm test run, so a check is not lost
-# when cfn-guard isn't installed. Change both together.
+# Developers don't install cfn-guard. infra/test/security/aws-setup.test.ts checks the same properties in
+# npm test, so they are checked locally too. Change both together.
 
 let oidc_roles = Resources.*[
     Type == 'AWS::IAM::Role'
