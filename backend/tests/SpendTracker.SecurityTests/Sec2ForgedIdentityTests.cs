@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Net;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using SpendTracker.Api;
 using SpendTracker.Api.Security;
 using SpendTracker.SecurityTests.TestSupport;
 
@@ -98,9 +101,20 @@ public sealed class Sec2ForgedIdentityTests(ApiFactory factory) : IClassFixture<
     [InlineData("too-short-secret")]
     public void MissingOrWeakOriginSecret_FailsAtStartup(string? secret)
     {
-        using var weakFactory = new ApiFactory(secret);
+        // The host runs IStartupValidator before it serves anything. Calling it directly tests the same thing
+        // without the in-memory host, whose startup failure can surface as ObjectDisposedException (a race in
+        // WebApplicationFactory's minimal-hosting entry point). The validator covers only ValidateOnStart options,
+        // so this also proves the check happens at startup rather than on the first request.
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["OriginVerify:Secret"] = secret })
+            .Build();
+        using var services = new ServiceCollection()
+            .AddLogging()
+            .AddSpendTrackerApi(configuration)
+            .BuildServiceProvider();
 
-        Assert.Throws<OptionsValidationException>(() => weakFactory.CreateClient());
+        var error = Assert.Throws<OptionsValidationException>(() => services.GetRequiredService<IStartupValidator>().Validate());
+        Assert.Equal(typeof(OriginVerifyOptions), error.OptionsType);
     }
 
     // SEC-2(c) (no test auth types in the published AOT binary) runs in CI after the linux-arm64 AOT publish.

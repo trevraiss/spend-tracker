@@ -117,6 +117,7 @@ jobs:
       - name: Checksums
         run: |
           cd "$RUNNER_TEMP/deployable"
+          # shellcheck disable=SC2094 # find skips SHA256SUMS, so nothing reads the file being written
           find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
           wc -l SHA256SUMS
       - name: Attest every file (build provenance)
