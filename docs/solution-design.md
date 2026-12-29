@@ -334,10 +334,13 @@ Convert to upper case and NFKC-normalise. Remove card masks (`\d{4}[X*]{4,}\d{4}
 - The migration custom resource is the only principal that can read the `migrator` secret.
 - The API Lambda's resource-based policy lets only `apigateway.amazonaws.com` invoke it, with `SourceArn` set to this API. Pipeline Lambdas can only be invoked by the import state machine.
 - **Deploy pipeline least privilege (G4):**
-  - Bootstrap with `cdk bootstrap --custom-permissions-boundary SpendTrackerBoundary`, and the CDK app applies `PermissionsBoundary.of(app)` to every role it creates.
-  - The CloudFormation execution policy can only call `iam:CreateRole`, `iam:PutRolePolicy`, `iam:AttachRolePolicy` and `iam:PassRole` when `iam:PermissionsBoundary` equals the boundary's ARN.
-  - Both the execution policy and the boundary deny `iam:CreateUser`, `iam:CreateAccessKey`, `iam:CreateLoginProfile`, any change to or removal of permissions boundaries, any change to the boundary policy itself, and `organizations:*` and `account:*`.
-  - The GitHub deploy role itself can only assume the CDK bootstrap roles and read the bootstrap assets. It has no direct service permissions.
+  - **Two boundaries** ([ADR-0020](adr/0020-permissions-boundaries.md)):
+    - `SpendTrackerBoundary`, on every role the app creates (the CDK app applies it per stack). It allows only the service actions the app's Lambdas and state machines use, and denies `iam:*`, `sts:AssumeRole`, `organizations:*`, `account:*`, `sso:*` and `identitystore:*`.
+    - `SpendTrackerToolkitBoundary`, on CDK's own bootstrap roles, including the CloudFormation execution role (`cdk bootstrap --custom-permissions-boundary SpendTrackerToolkitBoundary --apply-permissions-boundary-to-all-roles`). CloudFormation has to create every kind of resource, so this one allows `*` apart from its denials: new roles must carry `SpendTrackerBoundary`, no IAM users, access keys or login profiles, no removing boundaries, no edits to the `SpendTracker*` policies or the GitHub roles, and no `organizations`, `account`, `sso` or `identitystore` actions.
+  - The CloudFormation execution policy `SpendTrackerCfnExecution` replaces `AdministratorAccess`. It allows the services the app uses, and `iam:CreateRole`, `iam:PutRolePolicy` and `iam:AttachRolePolicy` only on `SpendTracker-*` roles and only when `iam:PermissionsBoundary` is `SpendTrackerBoundary`. `iam:PassRole` has no boundary condition key, so it's limited to `SpendTracker-*` roles and named services. It carries the same denials as the toolkit boundary.
+  - The GitHub deploy role can only assume the CDK deploy, file-publishing and lookup roles. It has no direct service permissions.
+  - A separate GitHub **bootstrap role**, used only by `bootstrap.yml` on `main`, can manage only the `CDKToolkit` stack, its bucket, repository and version parameter, and `cdk-hnb659fds-*` roles that carry the toolkit boundary.
+  - Both GitHub roles have their own boundary, `SpendTrackerDeployRolesBoundary`, which denies everything outside CloudFormation, S3, ECR, SSM, IAM and `sts:AssumeRole`, plus identity escalation.
 - **Guard-rails in CI** (SEC-9):
   - **cdk-nag** (AwsSolutions pack) must report no unsuppressed findings. Every suppression needs a written reason.
   - Targeted CDK assertions check that each role can reach only the ARNs it needs.
@@ -501,10 +504,11 @@ Check that the chosen `modelId` is offered in `bedrockRegion` before deploying (
    - a `SpendTrackerDeploy-<env>` role, whose trust policy requires `aud = sts.amazonaws.com` and a `sub` built from **immutable IDs**:
      `repository_owner_id:<id>:repository_id:<id>:environment:<env>:job_workflow_ref:<owner>/<repo>/.github/workflows/deploy.yml@<ref>`.
      The ref is `refs/heads/main` for dev and `refs/tags/v*` for prod (§9.2, G3).
-   - the `SpendTrackerBoundary` permissions boundary (§7.2)
+   - a `SpendTrackerBootstrap-<env>` role, trusted only for `bootstrap.yml` on `main` in the same environment, which can manage only the `CDKToolkit` stack
+   - the permissions boundaries and the CloudFormation execution policy (§7.2)
    - EventBridge rules and an SNS topic for deploy alarms (§9.2, G1)
 2. Customise the repo's OIDC subject claim to the same keys. The README gives the one-off `gh api` command, and the preflight check confirms it.
-3. Run the **Bootstrap** workflow. It runs `cdk bootstrap` through that role, using a CloudFormation execution policy scoped to the services this app uses, not `AdministratorAccess`.
+3. Run the **Bootstrap** workflow. It runs `cdk bootstrap` through the bootstrap role, with `--cloudformation-execution-policies` set to `SpendTrackerCfnExecution` (scoped to the services this app uses, not `AdministratorAccess`) and the toolkit boundary on every bootstrap role (§7.2).
 
 **How "CI-only deploys" is enforced:**
 - **There's no deploy script** in `package.json`. The CDK app refuses to run `deploy` unless `GITHUB_ACTIONS=true` *and* the artifacts' attestation checks out.
@@ -762,8 +766,8 @@ Every threat in §7.1 has a **design control** and at least one **automated test
 **SEC-19: OIDC trust and deploy-role scope (G3, G4).**
 - *Control:* `aws-setup.yaml`, the permissions boundary and the execution policy (§7.2, §9.1).
 - *Tests:*
-  - (a) **cfn-lint** and **cfn-guard** rules on `aws-setup.yaml`: `aud` checked, `sub` built from numeric IDs and `deploy.yml`, no wildcard owner or repo, separate roles for each environment. (PR)
-  - (b) CDK assertions: every IAM role has the boundary, and the execution policy carries the boundary conditions and the denies. (PR)
+  - (a) **cfn-lint** and **cfn-guard** (`deploy/guard/aws-setup.guard`) on `aws-setup.yaml`: `aud` checked, `sub` built from numeric IDs and `deploy.yml` or `bootstrap.yml`, no wildcard owner or repo, separate roles for each environment, the boundaries' denials, and role creation only with the boundary. `infra/test/security/aws-setup.test.ts` checks the same properties in `npm test`, so they're checked even where cfn-guard isn't installed. (PR)
+  - (b) CDK assertions: every IAM role the app creates has the boundary. (PR)
   - (c) Live negative tests, each expecting `AccessDenied` (Dev):
     - assuming the dev role from a workflow on a non-`main` branch
     - assuming the dev role from any workflow other than `deploy.yml`

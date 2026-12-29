@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# cfn-guard rules for deploy/aws-setup.yaml (SEC-19a, solution design §7.2, ADR-0019, ADR-0020).
+# Run: cfn-guard validate --rules deploy/guard/aws-setup.guard --data deploy/aws-setup.yaml
+#
+# infra/test/security/aws-setup.test.ts checks the same properties in the npm test run, so a check is not lost
+# when cfn-guard isn't installed. Change both together.
+
+let oidc_roles = Resources.*[
+    Type == 'AWS::IAM::Role'
+    some Properties.AssumeRolePolicyDocument.Statement[*].Action == 'sts:AssumeRoleWithWebIdentity'
+]
+
+# Every GitHub-trusted role checks the audience.
+rule oidc_audience_is_sts when %oidc_roles !empty {
+    %oidc_roles.Properties.AssumeRolePolicyDocument.Statement[*] {
+        Condition.StringEquals.'token.actions.githubusercontent.com:aud' == 'sts.amazonaws.com'
+            <<OIDC trust must require aud = sts.amazonaws.com>>
+    }
+}
+
+# Every GitHub-trusted role pins sub to the numeric owner and repository IDs, an environment and a workflow file.
+# The values are built from parameters with Fn::Sub, so a literal (possibly wildcard) owner or repo is refused.
+rule oidc_subject_is_pinned when %oidc_roles !empty {
+    %oidc_roles.Properties.AssumeRolePolicyDocument.Statement[*] {
+        let subs = Condition.*.'token.actions.githubusercontent.com:sub'
+        %subs !empty <<OIDC trust must condition on sub>>
+        # Accept a single Fn::Sub or an Fn::If choosing between two.
+        %subs.'Fn::Sub' exists or %subs.'Fn::If'[1,2].'Fn::Sub' exists
+            <<sub must be built with Fn::Sub from the GitHubOwnerId and GitHubRepoId parameters>>
+    }
+}
+
+let sub_strings = some Resources.*.Properties.AssumeRolePolicyDocument.Statement[*].Condition.*.'token.actions.githubusercontent.com:sub'.'Fn::Sub'
+let sub_branches = some Resources.*.Properties.AssumeRolePolicyDocument.Statement[*].Condition.*.'token.actions.githubusercontent.com:sub'.'Fn::If'[1,2].'Fn::Sub'
+
+rule oidc_subject_shape when oidc_subject_is_pinned {
+    %sub_strings {
+        this == /^repository_owner_id:\$\{GitHubOwnerId\}:repository_id:\$\{GitHubRepoId\}:environment:(dev|prod|\$\{Environment\}):job_workflow_ref:\$\{GitHubOwner\}\/\$\{GitHubRepo\}\/\.github\/workflows\/(deploy|bootstrap)\.yml@refs\/(heads\/main|tags\/v\*)$/
+            <<sub must be repository_owner_id:<id>:repository_id:<id>:environment:<env>:job_workflow_ref:<deploy.yml|bootstrap.yml>@<main|v*>>>
+    }
+    %sub_branches {
+        this == /^repository_owner_id:\$\{GitHubOwnerId\}:repository_id:\$\{GitHubRepoId\}:environment:(dev|prod):job_workflow_ref:\$\{GitHubOwner\}\/\$\{GitHubRepo\}\/\.github\/workflows\/deploy\.yml@refs\/(heads\/main|tags\/v\*)$/
+    }
+}
+
+# No role trusts a principal other than GitHub OIDC (no account roots, no wildcard principals).
+rule roles_trust_only_github {
+    Resources.*[ Type == 'AWS::IAM::Role' ] {
+        Properties.AssumeRolePolicyDocument.Statement[*] {
+            Principal.AWS not exists <<setup roles must not trust AWS principals>>
+            Principal != '*'
+            Action == 'sts:AssumeRoleWithWebIdentity'
+        }
+        Properties.PermissionsBoundary exists <<setup roles carry a permissions boundary>>
+        Properties.RoleName.'Fn::Sub' == /-\$\{Environment\}$/ <<role names are per environment>>
+    }
+}
+
+# The app boundary denies identity and account administration.
+rule app_boundary_denies_escalation {
+    Resources.PermissionsBoundary {
+        Properties.ManagedPolicyName == 'SpendTrackerBoundary'
+        some Properties.PolicyDocument.Statement[*] {
+            Effect == 'Deny'
+            Action[*] in ['iam:*', 'organizations:*', 'account:*', 'sts:AssumeRole', 'sso:*', 'identitystore:*']
+        }
+        Properties.PolicyDocument.Statement[ Effect == 'Allow' ].Action[*] != /^iam:/ <<app boundary never allows iam>>
+        Properties.PolicyDocument.Statement[ Effect == 'Allow' ].Action[*] != '*'
+    }
+}
+
+# CloudFormation may only create roles that carry the app boundary.
+rule execution_policy_requires_boundary {
+    Resources.CfnExecutionPolicy {
+        Properties.PolicyDocument.Statement[ Effect == 'Allow' ].Action[*] != '*'
+        Properties.PolicyDocument.Statement[ Effect == 'Allow' ].Action[*] != 'iam:*'
+        Properties.PolicyDocument.Statement[ Effect == 'Allow' ].Action[*] != 'sts:*'
+        let creators = Properties.PolicyDocument.Statement[ Effect == 'Allow'
+            some Action[*] in ['iam:CreateRole', 'iam:PutRolePolicy', 'iam:AttachRolePolicy'] ]
+        %creators {
+            Condition.StringEquals.'iam:PermissionsBoundary'.Ref == 'PermissionsBoundary'
+                <<role creation must require SpendTrackerBoundary>>
+        }
+    }
+}
+
+# The toolkit boundary may allow '*', but must keep its denials.
+rule toolkit_boundary_denies_escalation {
+    Resources.ToolkitBoundary {
+        Properties.ManagedPolicyName == 'SpendTrackerToolkitBoundary'
+        some Properties.PolicyDocument.Statement[*] {
+            Sid == 'NewRolesMustCarryTheAppBoundary'
+            Effect == 'Deny'
+            Condition.StringNotEquals.'iam:PermissionsBoundary'.'Fn::Sub' == /policy\/SpendTrackerBoundary$/
+        }
+        some Properties.PolicyDocument.Statement[*] {
+            Sid == 'NoChangesToTheGuardRails'
+            Effect == 'Deny'
+        }
+        some Properties.PolicyDocument.Statement[*] {
+            Sid == 'NoChangesToTheDeployRoles'
+            Effect == 'Deny'
+        }
+    }
+}

@@ -1,0 +1,646 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Spend Tracker: one-time AWS setup, one stack per AWS account (solution design §7.2, §9.1, §9.2).
+#
+# Create this stack in the CloudFormation console from the aws-setup.yaml attached to the release you deploy.
+# It creates everything GitHub needs to deploy, and nothing else:
+#   - the GitHub OIDC identity provider (unless the account already has one)
+#   - SpendTrackerDeploy-<env>: assumed only by .github/workflows/deploy.yml in this repo's <env> environment;
+#     it can only assume the CDK bootstrap roles
+#   - SpendTrackerBootstrap-<env>: assumed only by .github/workflows/bootstrap.yml; it can only manage the
+#     CDKToolkit stack
+#   - SpendTrackerBoundary: the permissions boundary on every role the app creates (G4)
+#   - SpendTrackerCfnExecution: the policy CloudFormation deploys with (cdk bootstrap
+#     --cloudformation-execution-policies); it can only create roles that carry SpendTrackerBoundary
+#   - SpendTrackerToolkitBoundary: the boundary on CDK's own bootstrap roles (cdk bootstrap
+#     --custom-permissions-boundary ... --apply-permissions-boundary-to-all-roles)
+#   - deploy alarms: email on every use of either role and every SpendTracker stack change (G1, SEC-21)
+#
+# Trust is pinned to the repository's numeric owner and repository IDs, which survive renames and transfers,
+# plus the environment and the exact workflow file (G3, ADR-0019). Changes to this file are security-relevant
+# and are called out in the release notes.
+
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Spend Tracker one-time setup - GitHub OIDC deploy roles, permissions boundary and deploy alarms
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Environment }
+        Parameters: [Environment]
+      - Label: { default: GitHub repository (see the README for how to find the numeric IDs) }
+        Parameters: [GitHubOwnerId, GitHubRepoId, GitHubOwner, GitHubRepo]
+      - Label: { default: Alarms }
+        Parameters: [AlarmEmail, BreakGlassPermissionSet]
+      - Label: { default: Account }
+        Parameters: [CreateOidcProvider]
+
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [dev, prod]
+    Description: The GitHub Environment this account deploys. dev deploys from main; prod deploys only v* tags.
+  GitHubOwnerId:
+    Type: String
+    AllowedPattern: '^[1-9][0-9]{0,19}$'
+    ConstraintDescription: The numeric owner ID (gh api repos/OWNER/REPO --jq .owner.id), not the name.
+    Description: Numeric ID of the user or organisation that owns the repository.
+  GitHubRepoId:
+    Type: String
+    AllowedPattern: '^[1-9][0-9]{0,19}$'
+    ConstraintDescription: The numeric repository ID (gh api repos/OWNER/REPO --jq .id), not the name.
+    Description: Numeric ID of the repository.
+  GitHubOwner:
+    Type: String
+    AllowedPattern: '^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$'
+    Description: Owner name, as it appears in job_workflow_ref. Must match the owner ID above.
+  GitHubRepo:
+    Type: String
+    AllowedPattern: '^[A-Za-z0-9._-]{1,100}$'
+    Description: Repository name, as it appears in job_workflow_ref. Must match the repository ID above.
+  AlarmEmail:
+    Type: String
+    AllowedPattern: '^[^\s@]+@[^\s@]+\.[^\s@]+$'
+    Description: Receives an email on every deploy, every use of the deploy roles and every stack change.
+  BreakGlassPermissionSet:
+    Type: String
+    Default: ''
+    AllowedPattern: '^[A-Za-z0-9+=,.@-]{0,32}$'
+    Description: Optional. Name of the IAM Identity Center permission set used for break-glass admin access; using it raises an alarm.
+  CreateOidcProvider:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'true'
+    Description: Set to false if this account already has the token.actions.githubusercontent.com identity provider.
+
+Conditions:
+  CreateProvider: !Equals [!Ref CreateOidcProvider, 'true']
+  IsProd: !Equals [!Ref Environment, prod]
+  HasBreakGlass: !Not [!Equals [!Ref BreakGlassPermissionSet, '']]
+
+Resources:
+  # ---------------------------------------------------------------- GitHub OIDC identity provider
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  # ---------------------------------------------------------------- Permissions boundary (G4, §7.2)
+  # The most any role created by the app can ever do, whatever its own policies say. Service-level allows for
+  # the services the app uses, plus explicit denies on identity and account administration.
+  PermissionsBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: SpendTrackerBoundary
+      Description: Spend Tracker permissions boundary for every role the app creates. Do not edit by hand.
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AppServices
+            Effect: Allow
+            Action:
+              - bedrock:InvokeModel
+              - cloudfront:CreateInvalidation
+              - cloudfront:GetInvalidation
+              - cloudwatch:PutMetricData
+              - cognito-idp:Admin*
+              - cognito-idp:ListUsers
+              - ec2:AuthorizeSecurityGroupEgress
+              - ec2:AuthorizeSecurityGroupIngress
+              - ec2:RevokeSecurityGroupEgress
+              - ec2:RevokeSecurityGroupIngress
+              - ec2:DescribeSecurityGroups
+              - events:PutEvents
+              - kms:Decrypt
+              - kms:Encrypt
+              - kms:GenerateDataKey*
+              - kms:DescribeKey
+              - lambda:InvokeFunction
+              - logs:CreateLogGroup
+              - logs:CreateLogStream
+              - logs:DescribeLogGroups
+              - logs:DescribeLogStreams
+              - logs:PutLogEvents
+              - rds-data:*
+              - s3:Abort*
+              - s3:DeleteObject*
+              - s3:GetBucket*
+              - s3:GetObject*
+              - s3:List*
+              - s3:PutObject*
+              - secretsmanager:GetSecretValue
+              - secretsmanager:DescribeSecret
+              - states:StartExecution
+              - states:SendTask*
+              - xray:PutTelemetryRecords
+              - xray:PutTraceSegments
+            Resource: '*'
+          - Sid: NoIdentityOrAccountAdministration
+            Effect: Deny
+            Action:
+              - iam:*
+              - organizations:*
+              - account:*
+              - sts:AssumeRole
+              - sso:*
+              - identitystore:*
+            Resource: '*'
+
+  # ---------------------------------------------------------------- CDK toolkit boundary (G4, §7.2)
+  # cdk bootstrap applies its --custom-permissions-boundary to CloudFormation's own execution role and, with
+  # --apply-permissions-boundary-to-all-roles, to every bootstrap role. CloudFormation must still be able to
+  # build the app, so this boundary follows CDK's example model: everything except escalation. What CloudFormation
+  # may actually do is limited by SpendTrackerCfnExecution below.
+  ToolkitBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: SpendTrackerToolkitBoundary
+      Description: Boundary for the CDK bootstrap roles, including the CloudFormation execution role. Do not edit by hand.
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: EverythingExceptTheDenialsBelow
+            Effect: Allow
+            Action: '*'
+            Resource: '*'
+          # Only the bootstrap role (not under this boundary) creates roles with SpendTrackerToolkitBoundary.
+          # Anything created from inside the toolkit gets the narrow app boundary.
+          - Sid: NewRolesMustCarryTheAppBoundary
+            Effect: Deny
+            Action:
+              - iam:CreateRole
+              - iam:PutRolePermissionsBoundary
+            Resource: '*'
+            Condition:
+              StringNotEquals:
+                iam:PermissionsBoundary: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/SpendTrackerBoundary'
+          - Sid: NoUsersKeysOrAccountChanges
+            Effect: Deny
+            Action:
+              - iam:CreateUser
+              - iam:CreateAccessKey
+              - iam:CreateLoginProfile
+              - iam:UpdateLoginProfile
+              - iam:DeleteRolePermissionsBoundary
+              - iam:DeleteUserPermissionsBoundary
+              - iam:PutUserPermissionsBoundary
+              - organizations:*
+              - account:*
+              - sso:*
+              - identitystore:*
+            Resource: '*'
+          - Sid: NoChangesToTheGuardRails
+            Effect: Deny
+            Action:
+              - iam:CreatePolicyVersion
+              - iam:DeletePolicy
+              - iam:DeletePolicyVersion
+              - iam:SetDefaultPolicyVersion
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/SpendTracker*'
+          - Sid: NoChangesToTheDeployRoles
+            Effect: Deny
+            Action: iam:*
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/SpendTrackerDeploy-*'
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/SpendTrackerBootstrap-*'
+
+  # ---------------------------------------------------------------- CloudFormation execution policy (G4, §7.2)
+  # What CloudFormation may do when it deploys the app's stacks. Passed to cdk bootstrap with
+  # --cloudformation-execution-policies, instead of AdministratorAccess.
+  CfnExecutionPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: SpendTrackerCfnExecution
+      Description: What CloudFormation may do when deploying Spend Tracker. Roles it creates must carry SpendTrackerBoundary.
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AppResources
+            Effect: Allow
+            Action:
+              - apigateway:*
+              - budgets:*
+              - cloudformation:*
+              - cloudfront:*
+              - cloudtrail:*
+              - cloudwatch:*
+              - cognito-idp:*
+              - ec2:*
+              - events:*
+              - kms:*
+              - lambda:*
+              - logs:*
+              - rds:*
+              - s3:*
+              - scheduler:*
+              - secretsmanager:*
+              - sns:*
+              - ssm:GetParameter*
+              - states:*
+            Resource: '*'
+          - Sid: CreateRolesOnlyWithTheBoundary
+            Effect: Allow
+            Action:
+              - iam:CreateRole
+              - iam:PutRolePolicy
+              - iam:AttachRolePolicy
+            Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/SpendTracker-*'
+            Condition:
+              StringEquals:
+                iam:PermissionsBoundary: !Ref PermissionsBoundary
+          - Sid: ManageOwnRoles
+            Effect: Allow
+            Action:
+              - iam:DeleteRole
+              - iam:DeleteRolePolicy
+              - iam:DetachRolePolicy
+              - iam:GetRole
+              - iam:GetRolePolicy
+              - iam:ListAttachedRolePolicies
+              - iam:ListRolePolicies
+              - iam:TagRole
+              - iam:UntagRole
+              - iam:UpdateAssumeRolePolicy
+              - iam:UpdateRoleDescription
+            Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/SpendTracker-*'
+          - Sid: PassOwnRolesToServices
+            # iam:PassRole has no iam:PermissionsBoundary condition key, so it is scoped by role name and service.
+            Effect: Allow
+            Action: iam:PassRole
+            Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/SpendTracker-*'
+            Condition:
+              StringEquals:
+                iam:PassedToService:
+                  - lambda.amazonaws.com
+                  - states.amazonaws.com
+                  - vpc-flow-logs.amazonaws.com
+                  - apigateway.amazonaws.com
+                  - events.amazonaws.com
+                  - scheduler.amazonaws.com
+          - Sid: ServiceLinkedRoles
+            Effect: Allow
+            Action: iam:CreateServiceLinkedRole
+            Resource: '*'
+            Condition:
+              StringEquals:
+                iam:AWSServiceName:
+                  - rds.amazonaws.com
+                  - cloudtrail.amazonaws.com
+                  - ops.apigateway.amazonaws.com
+          - Sid: NoIdentityEscalation
+            Effect: Deny
+            Action:
+              - iam:CreateUser
+              - iam:CreateAccessKey
+              - iam:CreateLoginProfile
+              - iam:UpdateLoginProfile
+              - iam:CreateGroup
+              - iam:DeleteRolePermissionsBoundary
+              - iam:DeleteUserPermissionsBoundary
+              - iam:PutUserPermissionsBoundary
+              - organizations:*
+              - account:*
+              - sso:*
+              - identitystore:*
+            Resource: '*'
+          - Sid: NoChangesToTheGuardRails
+            Effect: Deny
+            Action:
+              - iam:CreatePolicyVersion
+              - iam:DeletePolicy
+              - iam:DeletePolicyVersion
+              - iam:SetDefaultPolicyVersion
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/SpendTracker*'
+          - Sid: NoChangesToTheDeployRoles
+            Effect: Deny
+            Action: iam:*
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/SpendTrackerDeploy-*'
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/SpendTrackerBootstrap-*'
+
+  # ---------------------------------------------------------------- Deploy role (G3, G4)
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'SpendTrackerDeploy-${Environment}'
+      Description: !Sub 'Assumed only by deploy.yml in the ${Environment} environment of repository ${GitHubRepoId}. Can only assume the CDK bootstrap roles.'
+      MaxSessionDuration: 3600
+      PermissionsBoundary: !Ref PermissionsBoundaryForDeployRoles
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: GitHubDeployWorkflowOnly
+            Effect: Allow
+            Principal:
+              Federated: !If
+                - CreateProvider
+                - !Ref GitHubOidcProvider
+                - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com'
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+              # dev: exactly main. prod: release tags only (v*); the prod GitHub Environment also requires a reviewer.
+              StringLike:
+                token.actions.githubusercontent.com:sub: !If
+                  - IsProd
+                  - !Sub 'repository_owner_id:${GitHubOwnerId}:repository_id:${GitHubRepoId}:environment:prod:job_workflow_ref:${GitHubOwner}/${GitHubRepo}/.github/workflows/deploy.yml@refs/tags/v*'
+                  - !Sub 'repository_owner_id:${GitHubOwnerId}:repository_id:${GitHubRepoId}:environment:dev:job_workflow_ref:${GitHubOwner}/${GitHubRepo}/.github/workflows/deploy.yml@refs/heads/main'
+      Policies:
+        - PolicyName: assume-cdk-roles-only
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: CdkBootstrapRoles
+                Effect: Allow
+                Action: sts:AssumeRole
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-deploy-role-${AWS::AccountId}-*'
+                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-file-publishing-role-${AWS::AccountId}-*'
+                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-lookup-role-${AWS::AccountId}-*'
+
+  # ---------------------------------------------------------------- Bootstrap role (G3, G4)
+  BootstrapRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'SpendTrackerBootstrap-${Environment}'
+      Description: !Sub 'Assumed only by bootstrap.yml in the ${Environment} environment of repository ${GitHubRepoId}. Manages the CDKToolkit stack only.'
+      MaxSessionDuration: 3600
+      PermissionsBoundary: !Ref PermissionsBoundaryForDeployRoles
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: GitHubBootstrapWorkflowOnly
+            Effect: Allow
+            Principal:
+              Federated: !If
+                - CreateProvider
+                - !Ref GitHubOidcProvider
+                - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com'
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub 'repository_owner_id:${GitHubOwnerId}:repository_id:${GitHubRepoId}:environment:${Environment}:job_workflow_ref:${GitHubOwner}/${GitHubRepo}/.github/workflows/bootstrap.yml@refs/heads/main'
+      Policies:
+        - PolicyName: cdk-toolkit-stack-only
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ToolkitStack
+                Effect: Allow
+                Action:
+                  - cloudformation:CreateChangeSet
+                  - cloudformation:DeleteChangeSet
+                  - cloudformation:DescribeChangeSet
+                  - cloudformation:DescribeStackEvents
+                  - cloudformation:DescribeStacks
+                  - cloudformation:ExecuteChangeSet
+                  - cloudformation:GetTemplate
+                Resource: !Sub 'arn:${AWS::Partition}:cloudformation:*:${AWS::AccountId}:stack/CDKToolkit/*'
+              - Sid: ToolkitBucketsAndRepos
+                Effect: Allow
+                Action:
+                  - s3:*
+                  - ecr:*
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:s3:::cdk-hnb659fds-assets-${AWS::AccountId}-*'
+                  - !Sub 'arn:${AWS::Partition}:ecr:*:${AWS::AccountId}:repository/cdk-hnb659fds-container-assets-${AWS::AccountId}-*'
+              - Sid: ToolkitRolesWithBoundaryOnly
+                Effect: Allow
+                Action:
+                  - iam:CreateRole
+                  - iam:PutRolePolicy
+                  - iam:AttachRolePolicy
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-*'
+                Condition:
+                  StringEquals:
+                    iam:PermissionsBoundary: !Ref ToolkitBoundary
+              - Sid: ToolkitRoles
+                Effect: Allow
+                Action:
+                  - iam:DeleteRole
+                  - iam:DeleteRolePolicy
+                  - iam:DetachRolePolicy
+                  - iam:GetRole
+                  - iam:GetRolePolicy
+                  - iam:PassRole
+                  - iam:TagRole
+                  - iam:UpdateAssumeRolePolicy
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-*'
+              - Sid: ReadGuardRailPolicies
+                Effect: Allow
+                Action: iam:GetPolicy
+                Resource:
+                  - !Ref PermissionsBoundary
+                  - !Ref ToolkitBoundary
+                  - !Ref CfnExecutionPolicy
+              - Sid: ToolkitVersionParameter
+                Effect: Allow
+                Action:
+                  - ssm:DeleteParameter
+                  - ssm:GetParameter*
+                  - ssm:PutParameter
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:*:${AWS::AccountId}:parameter/cdk-bootstrap/hnb659fds/*'
+
+  # The deploy and bootstrap roles get their own boundary: they may only do what their policies above allow,
+  # and they can never touch identity administration outside the CDK toolkit roles.
+  PermissionsBoundaryForDeployRoles:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: SpendTrackerDeployRolesBoundary
+      Description: Boundary for SpendTrackerDeploy-* and SpendTrackerBootstrap-*.
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: CdkOnly
+            Effect: Allow
+            Action:
+              - sts:AssumeRole
+              - cloudformation:*
+              - s3:*
+              - ecr:*
+              - ssm:*
+              - iam:CreateRole
+              - iam:PutRolePolicy
+              - iam:AttachRolePolicy
+              - iam:DeleteRole
+              - iam:DeleteRolePolicy
+              - iam:DetachRolePolicy
+              - iam:GetRole
+              - iam:GetRolePolicy
+              - iam:GetPolicy
+              - iam:PassRole
+              - iam:TagRole
+              - iam:UpdateAssumeRolePolicy
+            Resource: '*'
+          - Sid: NeverOutsideTheToolkit
+            Effect: Deny
+            NotAction:
+              - sts:AssumeRole
+              - cloudformation:*
+              - s3:*
+              - ecr:*
+              - ssm:*
+              - iam:*
+            Resource: '*'
+          - Sid: NoIdentityEscalation
+            Effect: Deny
+            Action:
+              - iam:CreateUser
+              - iam:CreateAccessKey
+              - iam:CreateLoginProfile
+              - iam:DeleteRolePermissionsBoundary
+              - iam:PutRolePermissionsBoundary
+              - organizations:*
+              - account:*
+            Resource: '*'
+
+  # ---------------------------------------------------------------- Deploy alarms (G1, SEC-21)
+  # Out-of-band detection: these live outside GitHub and outside the app's stacks, so a compromised pipeline
+  # can't switch them off.
+  AlarmTopicKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: Spend Tracker deploy alarm topic
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AccountAdministers
+            Effect: Allow
+            Principal: { AWS: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:root' }
+            Action: kms:*
+            Resource: '*'
+          - Sid: EventBridgePublishes
+            Effect: Allow
+            Principal: { Service: events.amazonaws.com }
+            Action: [kms:Decrypt, kms:GenerateDataKey*]
+            Resource: '*'
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub 'spend-tracker-${Environment}-deploy-alarms'
+      DisplayName: !Sub 'Spend Tracker ${Environment} deploy alarms'
+      KmsMasterKeyId: !Ref AlarmTopicKey
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlarmEmail
+
+  AlarmTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref AlarmTopic]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: EventBridgeFromThisAccount
+            Effect: Allow
+            Principal: { Service: events.amazonaws.com }
+            Action: sns:Publish
+            Resource: !Ref AlarmTopic
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: '*'
+            Action: sns:Publish
+            Resource: !Ref AlarmTopic
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  RoleAssumedRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Alarm on every assumption of the Spend Tracker deploy or bootstrap role.
+      EventPattern:
+        source: [aws.sts]
+        detail-type: [AWS API Call via CloudTrail]
+        detail:
+          eventName: [AssumeRoleWithWebIdentity]
+          requestParameters:
+            roleArn:
+              - !GetAtt DeployRole.Arn
+              - !GetAtt BootstrapRole.Arn
+      Targets:
+        - Id: email
+          Arn: !Ref AlarmTopic
+          InputTransformer:
+            InputPathsMap:
+              role: $.detail.requestParameters.roleArn
+              subject: $.detail.userIdentity.userName
+              time: $.time
+            InputTemplate: !Sub
+              - '"Spend Tracker ${Environment}: GitHub assumed <role> at <time> (subject <subject>). ${Runbook}"'
+              - Runbook: !If
+                  - IsProd
+                  - If you did not start this deploy, use the break-glass role now to remove the trust policy of SpendTrackerDeploy-prod and SpendTrackerBootstrap-prod.
+                  - Expected for every merge to main.
+
+  StackChangedRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Alarm on every Spend Tracker stack create, update or delete.
+      EventPattern:
+        source: [aws.cloudformation]
+        detail-type: [CloudFormation Stack Status Change]
+        detail:
+          stack-id: [{ wildcard: !Sub 'arn:${AWS::Partition}:cloudformation:*:${AWS::AccountId}:stack/SpendTracker-${Environment}-*' }]
+          status-details:
+            status: [CREATE_IN_PROGRESS, UPDATE_IN_PROGRESS, DELETE_IN_PROGRESS, IMPORT_IN_PROGRESS]
+      Targets:
+        - Id: email
+          Arn: !Ref AlarmTopic
+          InputTransformer:
+            InputPathsMap:
+              stack: $.detail.stack-id
+              status: $.detail.status-details.status
+              time: $.time
+            InputTemplate: !Sub '"Spend Tracker ${Environment}: <stack> is <status> (<time>)."'
+
+  BreakGlassRule:
+    Type: AWS::Events::Rule
+    Condition: HasBreakGlass
+    Properties:
+      Description: Alarm whenever the break-glass permission set is used.
+      EventPattern:
+        source: [aws.sts]
+        detail-type: [AWS API Call via CloudTrail]
+        detail:
+          eventName: [AssumeRoleWithSAML]
+          requestParameters:
+            roleArn: [{ wildcard: !Sub '*AWSReservedSSO_${BreakGlassPermissionSet}_*' }]
+      Targets:
+        - Id: email
+          Arn: !Ref AlarmTopic
+          InputTransformer:
+            InputPathsMap:
+              time: $.time
+            InputTemplate: !Sub '"Spend Tracker ${Environment}: the break-glass permission set ${BreakGlassPermissionSet} was used at <time>."'
+
+Outputs:
+  DeployRoleArn:
+    Description: Set as the AWS_DEPLOY_ROLE_ARN variable of the GitHub Environment.
+    Value: !GetAtt DeployRole.Arn
+  BootstrapRoleArn:
+    Description: Set as the AWS_BOOTSTRAP_ROLE_ARN variable of the GitHub Environment.
+    Value: !GetAtt BootstrapRole.Arn
+  AppPermissionsBoundaryName:
+    Description: Applied by the CDK app to every role it creates (infra/src/security.ts).
+    Value: SpendTrackerBoundary
+  ToolkitPermissionsBoundaryName:
+    Description: Passed by the Bootstrap workflow as cdk bootstrap --custom-permissions-boundary, with --apply-permissions-boundary-to-all-roles.
+    Value: SpendTrackerToolkitBoundary
+  CfnExecutionPolicyArn:
+    Description: Passed to cdk bootstrap --cloudformation-execution-policies by the Bootstrap workflow.
+    Value: !Ref CfnExecutionPolicy
