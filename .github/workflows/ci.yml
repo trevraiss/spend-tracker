@@ -86,6 +86,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Config-free bundles (SEC-18b)
+        run: node ci/src/leak-scan.ts web/react/dist web/angular/dist/browser
 
   # 2. Backend: warnings as errors, banned-API analyzer and its canary (SEC-3a), AOT and trim analyzers,
   # unit and security tests, and the committed OpenAPI contract.

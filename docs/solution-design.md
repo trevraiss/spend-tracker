@@ -444,7 +444,7 @@ spend-tracker/
 3. **Frontends.** Generate the TypeScript client, then lint (security rules on), type-check and unit-test both apps.
 4. **Infrastructure.** `cdk synth`, CDK security assertions, cdk-nag, the reference-policy snapshot check, cfn-lint and cfn-guard on `aws-setup.yaml`, and config schema tests. No AWS credentials: IAM Access Analyzer runs in the deploy job instead (§7.2).
 5. **Static analysis and supply chain.** CodeQL (C# and TypeScript), dependency audits for both ecosystems, and SBOMs. High or critical findings block the merge.
-6. **Build deployable artifacts (on `main` and tags only).** Build the Native AOT Lambda zips (on the arm64 runner) and both web bundles (with only the commit SHA and source URL baked in). **No caches**, a clean `npm ci` and `dotnet restore --locked-mode`. Generate SBOMs. Run the artifact leak scan (SEC-18). Attest everything with `actions/attest-build-provenance`, and upload it as one workflow artifact. The artifacts contain **no environment config**. `cdk synth` runs inside each deploy job from the attested commit, and the cloud assembly is never uploaded.
+6. **Build deployable artifacts (on `main` and tags only, `build.yml`).** Build the Native AOT API binary (`api/bootstrap`, on the arm64 runner) and smoke-test it: it must start outside Lambda and answer `/api/health` through the origin check, refuse requests without the origin secret, and deny anonymous and unknown routes. Build both web bundles (with only the version, commit SHA and source URL baked in). **No caches**, a clean `npm ci` and a locked NuGet restore. Generate CycloneDX SBOMs (`npm sbom` and the CycloneDX .NET tool). Run the artifact leak scan (SEC-18a). Write `SHA256SUMS`, attest every file in it with `actions/attest-build-provenance`, and upload everything as one workflow artifact with 7-day retention. The artifacts contain **no environment config**. `cdk synth` runs inside each deploy job from the attested commit, and the cloud assembly is never uploaded.
 7. **Dev stage (on `main`).** Verify the attestations, deploy *those exact artifacts* to the dev stack, then run the deployed security tests and the full Playwright suite (security included) against `/react/` and `/angular/`. Then run an OWASP ZAP baseline scan and an OpenAPI scan.
 8. **Nightly.** One-hour fuzz runs, a full authenticated ZAP scan, and the live Bedrock adversarial evaluation (which reports but doesn't block).
 9. **Release (on a version tag).** Build and attest once. Deploy to dev and run the Dev-stage and Release-stage checks, including a PITR restore drill. Then the `prod` environment's **required reviewer** approves, and the **same attested artifacts** are deployed to prod. Nothing is rebuilt between dev and prod.
@@ -582,7 +582,9 @@ GitHub is now **part of the production trust boundary**: whoever controls `main`
 - `DEPLOY_CONFIG` and test credentials are environment **secrets**. AWS account IDs are masked with `::add-mask::` as soon as they're known.
 - Artifacts carry no config (§3.1, CI step 6). CDK writes stack outputs to a temporary file and never prints them.
 - Playwright traces, videos and HAR files are off in CI. When a test fails, its trace is **redacted** (`Authorization`, cookies, tokens, and OAuth `code`/`state` removed), scanned, and only then uploaded, with 3-day retention. ZAP uploads a summary only.
-- Before upload, every artifact is scanned with gitleaks plus custom patterns (JWTs, email addresses, AWS account IDs, Cognito pool IDs). Any hit fails the job.
+- Before upload, every artifact is scanned with gitleaks plus `ci/src/leak-scan.ts`: JWTs, email addresses (other than `example.*` domains), AWS account IDs, access keys, Cognito pool IDs and domains, API Gateway and CloudFront hosts, and private keys. Any hit fails the job, and matches are reported redacted, because the job log is public too.
+  - Account IDs are matched where they actually appear (in an ARN, as a quoted 12-digit string, or labelled as an account ID). A bare 12-digit number is too common in minified code to flag.
+  - SBOMs are scanned with every rule except `email`: they carry the public author addresses of third-party packages from npm metadata, not anything from a deployment.
 
 #### Deployers (G7, G8)
 - **Releases.** A version tag `vX.Y.Z` is signed, and its release has `aws-setup.yaml`, SBOMs, SHA-256 checksums and attestations attached. Release notes have a **"Security-relevant changes"** section, covering anything that touches IAM, the setup template or workflows.
@@ -774,7 +776,7 @@ Every threat in §7.1 has a **design control** and at least one **automated test
 - *Control:* §9.2.
 - *Tests:*
   - (a) The pre-upload artifact scan, run in every workflow that uploads. (PR, Dev)
-  - (b) A **config-free bundle test**: build both web apps, then grep the output for dev and prod API hosts, Cognito pool and client IDs, account IDs and email addresses. There must be none. (PR)
+  - (b) A **config-free bundle test**: build both web apps, then scan the deployable output with the same leak scanner (API Gateway and CloudFront hosts, Cognito pool IDs and domains, account IDs and email addresses). There must be none. Cognito app client IDs have no distinctive format, so they're covered by (d), which scans for the deployed values themselves. (PR)
   - (c) The redaction step is tested on a fixture trace that contains a JWT, a refresh token, cookies and an OAuth `code`. Nothing sensitive may survive. (PR)
   - (d) After each Dev deploy, the run's own logs are fetched through the API and scanned with the same patterns. (Dev)
 

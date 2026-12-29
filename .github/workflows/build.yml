@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Reusable: builds the deployable artifacts once, scans them, attests them and uploads them as one workflow
+# artifact (solution design §9 CI step 6, ADR-0021). Called by main.yml and release.yml; deploy.yml verifies the
+# attestations before using anything.
+#
+# - No caches anywhere (SEC-17): a poisoned cache can't reach a release. Clean npm ci; locked NuGet restore.
+# - No environment config: only version, commit and source URL are baked in (ADR-0021).
+# - Every file is leak-scanned before any upload (SEC-18a).
+# - id-token: write here is for Sigstore signing only; the AWS roles don't trust this workflow (ADR-0019).
+
+name: build
+
+on:
+  workflow_call:
+    outputs:
+      artifact-name:
+        description: Name of the uploaded, attested workflow artifact.
+        value: ${{ jobs.package.outputs.artifact-name }}
+
+permissions: {}
+
+jobs:
+  # The API as a Native AOT binary for Lambda's provided.al2023 arm64 runtime, built on an arm64 runner.
+  api:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Native AOT publish (linux-arm64)
+        env:
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          version="$(jq -r .version package.json)"
+          dotnet publish backend/src/SpendTracker.Api/SpendTracker.Api.csproj \
+            -c Release -r linux-arm64 -p:PublishAot=true \
+            -p:Version="$version" -p:RepositoryUrl="$REPOSITORY_URL" \
+            -o "$RUNNER_TEMP/publish/api"
+          mkdir -p "$RUNNER_TEMP/out/api" "$RUNNER_TEMP/out/sbom"
+          cp "$RUNNER_TEMP/publish/api/SpendTracker.Api" "$RUNNER_TEMP/out/api/bootstrap"
+      - name: AOT smoke test
+        run: node ci/src/smoke-api.ts "$RUNNER_TEMP/out/api/bootstrap"
+      - name: SBOM (CycloneDX, runtime dependencies)
+        run: |
+          dotnet tool restore
+          dotnet CycloneDX backend/src/SpendTracker.Api/SpendTracker.Api.csproj --recursive --exclude-dev \
+            -o "$RUNNER_TEMP/out/sbom" -fn api.cdx.json -F Json
+      - name: Leak scan before upload
+        run: |
+          node ci/src/leak-scan.ts "$RUNNER_TEMP/out/api"
+          node ci/src/leak-scan.ts --skip email "$RUNNER_TEMP/out/sbom"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: part-api
+          path: ${{ runner.temp }}/out
+          retention-days: 1
+          if-no-files-found: error
+
+  # Both web apps, the final scan, checksums, attestation and the single upload.
+  package:
+    needs: api
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # Sigstore signing for the build provenance attestation
+      attestations: write # store the attestation
+    outputs:
+      artifact-name: ${{ steps.name.outputs.artifact-name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+      - name: Build both web apps (version, commit and source URL only)
+        run: npm run build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: part-api
+          path: ${{ runner.temp }}/deployable
+      - name: Assemble
+        run: |
+          out="$RUNNER_TEMP/deployable"
+          mkdir -p "$out/web"
+          cp -r web/react/dist "$out/web/react"
+          cp -r web/angular/dist/browser "$out/web/angular"
+          npm sbom --sbom-format cyclonedx --omit dev --workspace web/react > "$out/sbom/web-react.cdx.json"
+          npm sbom --sbom-format cyclonedx --omit dev --workspace web/angular > "$out/sbom/web-angular.cdx.json"
+          test -x "$out/api/bootstrap"
+          test -f "$out/web/react/index.html"
+          test -f "$out/web/angular/index.html"
+      - run: node ci/src/install-tool.ts gitleaks
+      - name: Leak scan before upload (SEC-18a)
+        run: |
+          out="$RUNNER_TEMP/deployable"
+          node ci/src/leak-scan.ts "$out/api" "$out/web"
+          node ci/src/leak-scan.ts --skip email "$out/sbom"
+          gitleaks dir --redact --no-banner --exit-code 1 "$out"
+      - name: Checksums
+        run: |
+          cd "$RUNNER_TEMP/deployable"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          wc -l SHA256SUMS
+      - name: Attest every file (build provenance)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/deployable/SHA256SUMS
+      - id: name
+        env:
+          SHA: ${{ github.sha }}
+        run: echo "artifact-name=deployable-$SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.name.outputs.artifact-name }}
+          path: ${{ runner.temp }}/deployable
+          retention-days: 7
+          if-no-files-found: error
