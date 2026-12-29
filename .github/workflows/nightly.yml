@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Scheduled checks (solution design §9, §10.1). Built so far:
+# - weekly settings drift report (SEC-20b): the deploy preflight against both environments; any failure opens
+#   or updates one issue
+# - weekly macOS run of the web and backend tests, to catch OS-specific breakage (§9.1)
+# Fuzzing, the full ZAP scan and the Bedrock adversarial evaluation are added with the features they test.
+
+name: nightly
+
+on:
+  schedule:
+    - cron: '17 3 * * 1' # Mondays 03:17 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  settings-drift:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # read the environment and OIDC settings
+    outputs:
+      drift: ${{ steps.preflight.outputs.drift }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - id: preflight
+        name: Preflight against dev and prod (SEC-20b)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          drift=false
+          for environment in dev prod; do
+            node ci/src/preflight.ts "$environment" || drift=true
+          done
+          echo "drift=$drift" >> "$GITHUB_OUTPUT"
+
+  report-drift:
+    needs: settings-drift
+    if: needs.settings-drift.outputs.drift == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write # open or update the drift issue
+    steps:
+      - name: Open or update the settings drift issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Repository settings drift"
+          body="The weekly preflight found settings that no longer match the solution design §9.2 checklist. See the job summary: $RUN_URL"
+          number="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: dotnet test --solution backend/SpendTracker.slnx

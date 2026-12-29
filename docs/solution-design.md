@@ -434,8 +434,8 @@ spend-tracker/
    │  ├─ deploy.yml                 reusable: verify attestation, cdk deploy to an environment
    │  ├─ main.yml                   on main: build → deploy dev → Dev-stage tests
    │  ├─ release.yml                on tag: build → deploy dev → tests → (approval) → deploy prod
-   │  ├─ bootstrap.yml              manual: cdk bootstrap through the OIDC deploy role
-   │  └─ nightly.yml                fuzz, full ZAP, Bedrock adversarial eval
+   │  ├─ bootstrap.yml              manual, from main: cdk bootstrap through the OIDC bootstrap role
+   │  └─ nightly.yml                weekly settings drift report and macOS run; later fuzz, full ZAP, Bedrock eval
    └─ dependabot.yml
 ```
 
