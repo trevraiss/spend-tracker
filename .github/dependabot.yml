@@ -47,6 +47,15 @@ updates:
         patterns: ['AWSSDK.*', 'Amazon.Lambda.*']
       aspnetcore:
         patterns: ['Microsoft.AspNetCore.*', 'Microsoft.Extensions.*', 'System.Text.Encoding.CodePages']
+    # These packages are versioned with the .NET runtime: a new major needs the new runtime, so it moves with the
+    # SDK (see dotnet-sdk below), not on its own. Majors of every other package (xUnit, AWS SDK...) still come through.
+    ignore:
+      - dependency-name: 'Microsoft.AspNetCore.*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'Microsoft.Extensions.*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'System.Text.Encoding.CodePages'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: dotnet-sdk
     directory: /
