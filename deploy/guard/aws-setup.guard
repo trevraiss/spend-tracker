@@ -7,101 +7,93 @@
 # Developers don't install cfn-guard. infra/test/security/aws-setup.test.ts checks the same properties in
 # npm test, so they are checked locally too. Change both together.
 
-let oidc_roles = Resources.*[
-    Type == 'AWS::IAM::Role'
-    some Properties.AssumeRolePolicyDocument.Statement[*].Action == 'sts:AssumeRoleWithWebIdentity'
-]
+let roles = Resources.*[ Type == 'AWS::IAM::Role' ]
+
+# Every setup role is assumed only by GitHub OIDC (no account roots, no wildcard or service principals),
+# carries a permissions boundary and has a per-environment name.
+rule roles_trust_only_github when %roles !empty {
+    %roles.Properties.AssumeRolePolicyDocument.Statement[*] {
+        Principal.Federated exists <<setup roles are assumed only through the GitHub OIDC provider>>
+        Principal.AWS not exists <<setup roles must not trust AWS principals>>
+        Principal.Service not exists
+        Action == 'sts:AssumeRoleWithWebIdentity'
+    }
+    %roles.Properties.PermissionsBoundary exists <<setup roles carry a permissions boundary>>
+    %roles.Properties.RoleName.'Fn::Sub' == /-\$\{Environment\}$/ <<role names are per environment>>
+}
 
 # Every GitHub-trusted role checks the audience.
-rule oidc_audience_is_sts when %oidc_roles !empty {
-    %oidc_roles.Properties.AssumeRolePolicyDocument.Statement[*] {
+rule oidc_audience_is_sts when %roles !empty {
+    %roles.Properties.AssumeRolePolicyDocument.Statement[*] {
         Condition.StringEquals.'token.actions.githubusercontent.com:aud' == 'sts.amazonaws.com'
             <<OIDC trust must require aud = sts.amazonaws.com>>
     }
 }
 
 # Every GitHub-trusted role pins sub to the numeric owner and repository IDs, an environment and a workflow file.
-# The values are built from parameters with Fn::Sub, so a literal (possibly wildcard) owner or repo is refused.
-rule oidc_subject_is_pinned when %oidc_roles !empty {
-    %oidc_roles.Properties.AssumeRolePolicyDocument.Statement[*] {
-        let subs = Condition.*.'token.actions.githubusercontent.com:sub'
+# The values are built from parameters with Fn::Sub (a single one, or an Fn::If choosing between two), so a
+# literal (possibly wildcard) owner or repo is refused. Each pair of lines below reads "a Sub, or both If branches".
+rule oidc_subject_is_pinned when %roles !empty {
+    %roles.Properties.AssumeRolePolicyDocument.Statement[*] {
+        let subs = Condition.*[ 'token.actions.githubusercontent.com:sub' exists ].'token.actions.githubusercontent.com:sub'
         %subs !empty <<OIDC trust must condition on sub>>
-        # Accept a single Fn::Sub or an Fn::If choosing between two.
-        %subs.'Fn::Sub' exists or %subs.'Fn::If'[1,2].'Fn::Sub' exists
-            <<sub must be built with Fn::Sub from the GitHubOwnerId and GitHubRepoId parameters>>
-    }
-}
-
-let sub_strings = some Resources.*.Properties.AssumeRolePolicyDocument.Statement[*].Condition.*.'token.actions.githubusercontent.com:sub'.'Fn::Sub'
-let sub_branches = some Resources.*.Properties.AssumeRolePolicyDocument.Statement[*].Condition.*.'token.actions.githubusercontent.com:sub'.'Fn::If'[1,2].'Fn::Sub'
-
-rule oidc_subject_shape when oidc_subject_is_pinned {
-    %sub_strings {
-        this == /^repository_owner_id:\$\{GitHubOwnerId\}:repository_id:\$\{GitHubRepoId\}:environment:(dev|prod|\$\{Environment\}):job_workflow_ref:\$\{GitHubOwner\}\/\$\{GitHubRepo\}\/\.github\/workflows\/(deploy|bootstrap)\.yml@refs\/(heads\/main|tags\/v\*)$/
+        %subs.'Fn::Sub' == /^repository_owner_id:\$\{GitHubOwnerId\}:repository_id:\$\{GitHubRepoId\}:environment:(dev|prod|\$\{Environment\}):job_workflow_ref:\$\{GitHubOwner\}\/\$\{GitHubRepo\}\/\.github\/workflows\/(deploy|bootstrap)\.yml@refs\/(heads\/main|tags\/v\*)$/ or
+        %subs.'Fn::If'[1].'Fn::Sub' == /^repository_owner_id:\$\{GitHubOwnerId\}:repository_id:\$\{GitHubRepoId\}:environment:(dev|prod):job_workflow_ref:\$\{GitHubOwner\}\/\$\{GitHubRepo\}\/\.github\/workflows\/deploy\.yml@refs\/(heads\/main|tags\/v\*)$/
             <<sub must be repository_owner_id:<id>:repository_id:<id>:environment:<env>:job_workflow_ref:<deploy.yml|bootstrap.yml>@<main|v*>>>
-    }
-    %sub_branches {
-        this == /^repository_owner_id:\$\{GitHubOwnerId\}:repository_id:\$\{GitHubRepoId\}:environment:(dev|prod):job_workflow_ref:\$\{GitHubOwner\}\/\$\{GitHubRepo\}\/\.github\/workflows\/deploy\.yml@refs\/(heads\/main|tags\/v\*)$/
-    }
-}
-
-# No role trusts a principal other than GitHub OIDC (no account roots, no wildcard principals).
-rule roles_trust_only_github {
-    Resources.*[ Type == 'AWS::IAM::Role' ] {
-        Properties.AssumeRolePolicyDocument.Statement[*] {
-            Principal.AWS not exists <<setup roles must not trust AWS principals>>
-            Principal != '*'
-            Action == 'sts:AssumeRoleWithWebIdentity'
-        }
-        Properties.PermissionsBoundary exists <<setup roles carry a permissions boundary>>
-        Properties.RoleName.'Fn::Sub' == /-\$\{Environment\}$/ <<role names are per environment>>
+        %subs.'Fn::Sub' exists or
+        %subs.'Fn::If'[2].'Fn::Sub' == /^repository_owner_id:\$\{GitHubOwnerId\}:repository_id:\$\{GitHubRepoId\}:environment:(dev|prod):job_workflow_ref:\$\{GitHubOwner\}\/\$\{GitHubRepo\}\/\.github\/workflows\/deploy\.yml@refs\/(heads\/main|tags\/v\*)$/
+            <<both branches of a conditional sub must be pinned the same way>>
     }
 }
 
-# The app boundary denies identity and account administration.
+# The app boundary denies identity and account administration, and never allows iam or '*'.
 rule app_boundary_denies_escalation {
-    Resources.PermissionsBoundary {
-        Properties.ManagedPolicyName == 'SpendTrackerBoundary'
-        some Properties.PolicyDocument.Statement[*] {
-            Effect == 'Deny'
-            Action[*] in ['iam:*', 'organizations:*', 'account:*', 'sts:AssumeRole', 'sso:*', 'identitystore:*']
-        }
-        Properties.PolicyDocument.Statement[ Effect == 'Allow' ].Action[*] != /^iam:/ <<app boundary never allows iam>>
-        Properties.PolicyDocument.Statement[ Effect == 'Allow' ].Action[*] != '*'
+    Resources.PermissionsBoundary.Properties {
+        ManagedPolicyName == 'SpendTrackerBoundary'
+        let denies = PolicyDocument.Statement[ Effect == 'Deny' Action is_list ]
+        %denies !empty <<app boundary must have a list of denied actions>>
+        some %denies.Action[*] == 'iam:*'
+        some %denies.Action[*] == 'sts:AssumeRole'
+        some %denies.Action[*] == 'organizations:*'
+        some %denies.Action[*] == 'account:*'
+        some %denies.Action[*] == 'sso:*'
+        some %denies.Action[*] == 'identitystore:*'
+        let allows = PolicyDocument.Statement[ Effect == 'Allow' Action is_list ]
+        %allows !empty
+        %allows.Action[*] != /^iam:/ <<app boundary never allows iam>>
+        %allows.Action[*] != '*'
+        PolicyDocument.Statement[ Effect == 'Allow' Action is_string ] empty <<list app boundary actions explicitly>>
     }
 }
 
-# CloudFormation may only create roles that carry the app boundary.
+# CloudFormation may only create roles that carry the app boundary, and is never given '*', iam:* or sts:*.
 rule execution_policy_requires_boundary {
-    Resources.CfnExecutionPolicy {
-        Properties.PolicyDocument.Statement[ Effect == 'Allow' ].Action[*] != '*'
-        Properties.PolicyDocument.Statement[ Effect == 'Allow' ].Action[*] != 'iam:*'
-        Properties.PolicyDocument.Statement[ Effect == 'Allow' ].Action[*] != 'sts:*'
-        let creators = Properties.PolicyDocument.Statement[ Effect == 'Allow'
-            some Action[*] in ['iam:CreateRole', 'iam:PutRolePolicy', 'iam:AttachRolePolicy'] ]
-        %creators {
+    Resources.CfnExecutionPolicy.Properties {
+        let allow_lists = PolicyDocument.Statement[ Effect == 'Allow' Action is_list ]
+        let allow_strings = PolicyDocument.Statement[ Effect == 'Allow' Action is_string ]
+        %allow_lists !empty
+        %allow_lists.Action[*] not in ['*', 'iam:*', 'sts:*']
+        %allow_lists {
+            Action[*] not in ['iam:CreateRole', 'iam:PutRolePolicy', 'iam:AttachRolePolicy'] or
             Condition.StringEquals.'iam:PermissionsBoundary'.Ref == 'PermissionsBoundary'
                 <<role creation must require SpendTrackerBoundary>>
+        }
+        when %allow_strings !empty {
+            %allow_strings.Action not in ['*', 'iam:*', 'sts:*', 'iam:CreateRole', 'iam:PutRolePolicy', 'iam:AttachRolePolicy']
+                <<role creation must be in a statement that requires SpendTrackerBoundary>>
         }
     }
 }
 
 # The toolkit boundary may allow '*', but must keep its denials.
 rule toolkit_boundary_denies_escalation {
-    Resources.ToolkitBoundary {
-        Properties.ManagedPolicyName == 'SpendTrackerToolkitBoundary'
-        some Properties.PolicyDocument.Statement[*] {
-            Sid == 'NewRolesMustCarryTheAppBoundary'
-            Effect == 'Deny'
-            Condition.StringNotEquals.'iam:PermissionsBoundary'.'Fn::Sub' == /policy\/SpendTrackerBoundary$/
-        }
-        some Properties.PolicyDocument.Statement[*] {
-            Sid == 'NoChangesToTheGuardRails'
-            Effect == 'Deny'
-        }
-        some Properties.PolicyDocument.Statement[*] {
-            Sid == 'NoChangesToTheDeployRoles'
-            Effect == 'Deny'
-        }
+    Resources.ToolkitBoundary.Properties {
+        ManagedPolicyName == 'SpendTrackerToolkitBoundary'
+        let new_roles = PolicyDocument.Statement[ Sid == 'NewRolesMustCarryTheAppBoundary' ]
+        %new_roles !empty <<toolkit boundary must make new roles carry the app boundary>>
+        %new_roles.Effect == 'Deny'
+        %new_roles.Condition.StringNotEquals.'iam:PermissionsBoundary'.'Fn::Sub' == /policy\/SpendTrackerBoundary$/
+        PolicyDocument.Statement[ Sid == 'NoChangesToTheGuardRails' Effect == 'Deny' ] !empty
+        PolicyDocument.Statement[ Sid == 'NoChangesToTheDeployRoles' Effect == 'Deny' ] !empty
     }
 }

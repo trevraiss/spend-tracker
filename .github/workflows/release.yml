@@ -97,8 +97,8 @@ jobs:
           TAG: ${{ github.ref_name }}
           PREVIOUS: ${{ needs.refs.outputs.previous-tag }}
         run: |
-          # shellcheck disable=SC2016 # the backticks are Markdown code spans, not command substitution
           range="${PREVIOUS:+$PREVIOUS..}$TAG"
+          # shellcheck disable=SC2016 # the backticks are Markdown code spans, not command substitution
           {
             echo "## Security-relevant changes"
             echo
