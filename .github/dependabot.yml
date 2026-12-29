@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Dependency updates (solution design §9.2). PRs go through normal review and CI, and are never merged automatically.
+# The cooldown skips versions published in the last 7 days, so a compromised release has time to be noticed and
+# pulled before it reaches a PR. Security updates are not delayed by the cooldown.
+#
+# Not covered, bumped by hand in a reviewed PR:
+#   - ci/tools.json (native CI tools pinned by SHA-256)
+#   - ci/python/requirements.txt (regenerate with: node ci/src/lock-python-tools.ts)
+
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    groups:
+      angular:
+        patterns: ['@angular/*', '@angular-devkit/*', '@schematics/angular']
+      aws-cdk:
+        patterns: ['aws-cdk', 'aws-cdk-lib', 'constructs']
+      lint-and-types:
+        patterns: ['eslint', '@eslint/*', 'typescript-eslint', 'eslint-plugin-*', '@types/*', 'globals']
+
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    groups:
+      aws-sdk:
+        patterns: ['AWSSDK.*', 'Amazon.Lambda.*']
+      aspnetcore:
+        patterns: ['Microsoft.AspNetCore.*', 'Microsoft.Extensions.*', 'System.Text.Encoding.CodePages']
+
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

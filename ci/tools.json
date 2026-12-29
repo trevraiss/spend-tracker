@@ -1,0 +1,23 @@
+{
+  "$comment": "CI-only native tools, pinned by version and SHA-256 (solution design §9.2). Installed with: node ci/src/install-tool.ts <name>. Digests come from the GitHub release's asset digests. Dependabot can't update these: bump them by hand, in a PR that shows the new digest.",
+  "tools": {
+    "actionlint": {
+      "version": "1.7.12",
+      "url": "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz",
+      "sha256": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8",
+      "binary": "actionlint"
+    },
+    "gitleaks": {
+      "version": "8.30.1",
+      "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz",
+      "sha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+      "binary": "gitleaks"
+    },
+    "cfn-guard": {
+      "version": "3.4.0",
+      "url": "https://github.com/aws-cloudformation/cloudformation-guard/releases/download/3.4.0/cfn-guard-v3-x86_64-ubuntu-latest.tar.gz",
+      "sha256": "2abb404dfc4cd2d58fedbcc85231daaf85f33ab7d255ce329776e8a3080cf1c9",
+      "binary": "cfn-guard-v3-x86_64-ubuntu-latest/cfn-guard"
+    }
+  }
+}

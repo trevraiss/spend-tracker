@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Fails if a web/infra/script source file doesn't start with the SPDX licence header (ADR-0015).
+// Fails if a web, infra, CI, script, workflow or deploy-template file doesn't start with the SPDX licence header (ADR-0015).
 // C# files are checked by the compiler (IDE0073). Cross-platform: plain Node, no shell.
 
 import { readdir, readFile } from 'node:fs/promises';
@@ -7,8 +7,8 @@ import { extname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const roots = ['web', 'infra', 'scripts', 'eslint.config.mjs'];
-const extensions = new Set(['.ts', '.tsx', '.mts', '.mjs', '.js', '.css', '.html']);
+const roots = ['web', 'infra', 'ci', 'scripts', 'deploy', '.github', 'eslint.config.mjs'];
+const extensions = new Set(['.ts', '.tsx', '.mts', '.mjs', '.js', '.css', '.html', '.yml', '.yaml', '.guard']);
 const skipDirs = new Set(['node_modules', 'dist', '.angular', 'coverage', 'generated', 'cdk.out']);
 const header = 'SPDX-License-Identifier: AGPL-3.0-only';
 

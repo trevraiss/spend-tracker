@@ -1,0 +1,215 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# PR and main: build, test and every PR-stage security gate (solution design §9 CI pipeline steps 1-5, §10.1).
+# No AWS access and no secrets: nothing here can deploy, and fork PRs run with a read-only token.
+# The ruleset on main requires the final `ci` job, which passes only if every other job succeeded.
+
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # 1. Secrets in the diff or anywhere in history.
+  secrets-scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: node ci/src/install-tool.ts gitleaks
+      - name: gitleaks (full history)
+        run: gitleaks git --redact --no-banner --exit-code 1 .
+
+  # SEC-17: workflow rules (zizmor, actionlint, and the project policy test, which runs in `npm test`).
+  workflows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install --disable-pip-version-check --require-hashes --no-deps -r ci/python/requirements.txt
+      - run: node ci/src/install-tool.ts actionlint
+      - run: actionlint
+      - name: zizmor (fails on medium and above)
+        run: zizmor --min-severity medium .github/workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # 3 and 4. Lint (security rules on), type-check, unit and security tests for the web apps, shared packages,
+  # infra (CDK assertions, cdk-nag, reference policies, config schema) and CI tooling; then production builds.
+  web:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  # 2. Backend: warnings as errors, banned-API analyzer and its canary (SEC-3a), AOT and trim analyzers,
+  # unit and security tests, and the committed OpenAPI contract.
+  backend:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: dotnet test (a skipped test fails on Linux, where containers are available)
+        shell: bash
+        run: |
+          args=()
+          if [ "$RUNNER_OS" = "Linux" ]; then args+=(--fail-skips on); fi
+          dotnet test --solution backend/SpendTracker.slnx "${args[@]}"
+      - name: api/openapi.json matches the code
+        shell: bash
+        run: git diff --exit-code -- api/openapi.json
+
+  # 4. Infrastructure templates: CLI synth, cfn-lint, and cfn-guard on the one-time setup template (SEC-19a).
+  infra-templates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install --disable-pip-version-check --require-hashes --no-deps -r ci/python/requirements.txt
+      - run: node ci/src/install-tool.ts cfn-guard
+      - run: npm ci
+      - name: cdk synth (example config, placeholder artifacts; the deploy guard makes it undeployable)
+        run: npm run synth --workspace infra
+      - run: cfn-lint deploy/aws-setup.yaml
+      - name: cfn-lint on the synthesised stacks (W3005 is CDK's redundant DependsOn)
+        run: cfn-lint --ignore-checks W3005 -- infra/cdk.out/*.template.json
+      - run: cfn-guard validate --rules deploy/guard/aws-setup.guard --data deploy/aws-setup.yaml --show-summary fail
+
+  # 5. Supply chain. NuGet vulnerabilities already fail the backend build (NuGetAudit, all levels).
+  supply-chain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+      - name: npm audit (high and critical fail)
+        run: npm audit --audit-level=high
+      - name: npm registry signatures and provenance
+        run: npm audit signatures
+
+  # 5. CodeQL. Findings are uploaded to code scanning; the main ruleset blocks merging on high or critical alerts.
+  codeql:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build-mode: none
+          - language: javascript-typescript
+            build-mode: none
+          - language: csharp
+            build-mode: manual
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # upload results to code scanning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+      - if: matrix.language == 'csharp'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - if: matrix.language == 'csharp'
+        run: dotnet build backend/SpendTracker.slnx
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+
+  # The single required status check.
+  ci:
+    if: always()
+    needs: [secrets-scan, workflows, web, backend, infra-templates, supply-chain, codeql]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then echo "A required job finished with: $result"; exit 1; fi
+          done

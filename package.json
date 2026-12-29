@@ -16,7 +16,8 @@
     "web/shared/*",
     "web/react",
     "web/angular",
-    "infra"
+    "infra",
+    "ci"
   ],
   "scripts": {
     "build:shared": "npm run generate --workspace @spend-tracker/api-client && node scripts/write-build-info.mjs && tsc -b web/shared",

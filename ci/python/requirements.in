@@ -1,0 +1,10 @@
+# CI-only Python tools (solution design §9.2). They run only on the Linux runner.
+# requirements.txt pins every package, including transitive ones, with SHA-256 hashes of the Linux wheels for
+# CPython 3.13. CI installs it with: python -m pip install --require-hashes --no-deps -r ci/python/requirements.txt
+# Regenerate with: node ci/src/lock-python-tools.ts   (resolves with pip; see that file)
+# Versions must be at least 7 days old when pinned, the same cooldown Dependabot applies.
+cfn-lint==1.64.0
+zizmor==1.33.1
+# Transitive pins held back by the cooldown:
+regex==2026.12.19
+jsonpointer==3.12

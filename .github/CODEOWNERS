@@ -1,6 +1,7 @@
 # Security-sensitive paths need code-owner review (solution design §9.2, G6).
 /.github/                                   @trevraiss
 /deploy/                                    @trevraiss
+/ci/                                        @trevraiss
 /infra/                                     @trevraiss
 /backend/src/SpendTracker.Api/Security/     @trevraiss
 /backend/src/SpendTracker.Data/Sql/         @trevraiss

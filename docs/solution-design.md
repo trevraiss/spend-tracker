@@ -421,6 +421,8 @@ spend-tracker/
 │  ├─ react/                        React SPA
 │  ├─ angular/                      Angular SPA
 │  └─ e2e/                          Playwright suite, run against both apps (incl. security/)
+├─ ci/                              CI tooling: workflow policy (SEC-17b), pinned tool manifest and installer,
+│                                   hashed Python tool lock
 ├─ infra/                           CDK app, TypeScript (stacks below)
 │  └─ test/security/                CDK security assertions, cdk-nag, reference IAM policies, config tests
 ├─ docs/                            PRD, solution design, threat model, deployment guide, ADRs
@@ -556,7 +558,7 @@ GitHub is now **part of the production trust boundary**: whoever controls `main`
 | Fork PR workflows | **Require approval for all outside contributors** |
 | Allowed actions | GitHub-owned and an explicit allowlist only. SHA pinning required where GitHub offers the policy. |
 | Self-hosted runners | None, ever, on this public repo |
-| Ruleset: `main` | PRs required. Required status checks: `ci`. Code-owner review required (outside contributors always need the maintainer's approval; the maintainer merges their own PRs through a logged bypass). Signed commits. Linear history. No force-push or deletion. |
+| Ruleset: `main` | PRs required. Required status checks: `ci`. Code scanning results required: CodeQL alerts of **high or higher** block merging. Code-owner review required (outside contributors always need the maintainer's approval; the maintainer merges their own PRs through a logged bypass). Signed commits. Linear history. No force-push or deletion. |
 | Ruleset: `refs/tags/v*` | Only the maintainer can create them. No updates or deletions. Signed tags. |
 | `CODEOWNERS` | `.github/`, `deploy/`, `infra/`, `backend/src/SpendTracker.Api/Security/`, `docs/threat-model.md` |
 | Environment `dev` | Deploys only from `main`. Secrets: `DEPLOY_CONFIG` and test-user credentials. |
@@ -566,11 +568,15 @@ GitHub is now **part of the production trust boundary**: whoever controls `main`
 | Artifact and log retention | 7 days. Failure diagnostics: 3 days. |
 
 #### Workflow rules (G5), enforced by SEC-17
-- Workflows start with `permissions: {}`, and each job grants only what it needs. **`id-token: write` appears only in `deploy.yml`.**
-- No `pull_request_target`, and no `workflow_run` that uses artifacts from PR runs. `${{ github.event.* }}` is never used inside `run:` (values go through `env:` instead).
+- Workflows start with `permissions: {}`, and each job grants only what it needs. Every job sets `timeout-minutes`.
+- **`id-token: write` appears only where an OIDC token is needed:** `deploy.yml` and `bootstrap.yml` (to assume the AWS roles, which trust only those two files, ADR-0019), `build.yml` (Sigstore signing for attestations, which can't assume an AWS role), and the caller jobs in `main.yml` and `release.yml` that invoke `deploy.yml` or `build.yml`, because a reusable workflow can't have more permissions than its caller.
+- No `pull_request_target` and no `workflow_run`. No `${{ }}` expression appears inside `run:` at all; values go through `env:` instead.
 - `actions/checkout` always uses `persist-credentials: false`.
 - `build.yml` uses **no caches**, so a poisoned cache can't reach a release.
-- Third-party actions are pinned to commit SHAs, and Dependabot keeps them up to date.
+- Every action, GitHub-owned or not, is pinned to a commit SHA, and Dependabot keeps them up to date.
+- CI-only tools are pinned too: native binaries (gitleaks, actionlint, cfn-guard) by version and SHA-256 in `ci/tools.json`, installed by `ci/src/install-tool.ts`, which refuses a mismatched download. Python tools (cfn-lint, zizmor) come from `ci/python/requirements.txt`, which pins every package with hashes. Neither is updated by Dependabot; they're bumped in reviewed PRs.
+- Dependabot uses a **7-day cooldown**, so a newly published version (possibly a compromised one) waits a week before it's proposed. Hand-pinned tools follow the same rule.
+- No self-hosted runners.
 
 #### Nothing sensitive in public logs or artifacts (G2), enforced by SEC-18
 - `DEPLOY_CONFIG` and test credentials are environment **secrets**. AWS account IDs are masked with `::add-mask::` as soon as they're known.
@@ -752,13 +758,17 @@ Every threat in §7.1 has a **design control** and at least one **automated test
 - *Control:* the workflow rules in §9.2.
 - *Tests (PR):*
   - (a) **zizmor** (fails on medium and above) and **actionlint** on every workflow.
-  - (b) A custom workflow policy test that parses `.github/workflows/*.yml` and fails if:
-    - any workflow lacks a top-level `permissions: {}`
-    - `id-token: write` appears outside `deploy.yml`
+  - (b) A custom workflow policy test (`ci/src/workflow-policy.ts`, run in `npm test`) that parses `.github/workflows/*.yml` and fails if:
+    - any workflow lacks a top-level `permissions: {}`, or any job uses `write-all` or `read-all`
+    - `id-token: write` appears outside `deploy.yml`, `bootstrap.yml` and `build.yml`, other than in a job that calls `deploy.yml` or `build.yml`
     - `pull_request_target` or `workflow_run` is used
-    - any third-party `uses:` isn't pinned to a 40-character SHA
-    - `build.yml` uses any cache
+    - any `uses:` isn't pinned to a 40-character SHA (or, for `docker://`, a digest)
+    - `build.yml` uses any cache, including `setup-node`'s automatic package-manager cache
     - `actions/checkout` is used without `persist-credentials: false`
+    - a `run:` contains a `${{ }}` expression
+    - a job runs on a self-hosted runner, or has no `timeout-minutes`
+
+    Each rule has a test proving it fires.
 
 **SEC-18: Leaks through public logs and artifacts (G2).**
 - *Control:* §9.2.
