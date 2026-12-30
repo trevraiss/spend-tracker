@@ -1,0 +1,18 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Rules that need no database, network or AWS: reading bank files so far. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- Must match SpendTracker.Api: the release publish applies both to this project's locked restore too. -->
+    <RuntimeIdentifiers>linux-arm64</RuntimeIdentifiers>
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CsvHelper" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SpendTracker.Domain.Tests" />
+  </ItemGroup>
+</Project>
