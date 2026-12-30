@@ -43,6 +43,9 @@ describe('SEC-9: cdk-nag', () => {
   it.each([
     ['dev', () => dev],
     ['prod', () => synth(prodConfig())],
+    // Deploys synthesise with the account known, which changes the finding IDs that acknowledgments must match.
+    ['dev in a known account', () => synth(undefined, { env: { CDK_DEFAULT_ACCOUNT: '111122223333' } })],
+    ['prod in a known account', () => synth(prodConfig(), { env: { CDK_DEFAULT_ACCOUNT: '111122223333' } })],
   ])('reports no unacknowledged findings for %s', (_name, get) => {
     const report = new AwsSolutionsChecks().validateScope(get().built.app);
     expect(report.violations.map((v) => `${v.ruleName}: ${v.violatingResources.map((r) => r.constructPath).join(', ')}`)).toEqual([]);

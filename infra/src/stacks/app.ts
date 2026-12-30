@@ -4,7 +4,7 @@
 // the app client registers CloudFront's URLs, CloudFront routes /api/* to the HTTP API, and the API's JWT
 // authorizer accepts only that app client.
 
-import { Aws, CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
+import { Aws, CfnOutput, Duration, RemovalPolicy, Stack, type StackProps, Token } from 'aws-cdk-lib';
 import { AccessLogFormat } from 'aws-cdk-lib/aws-apigateway';
 import { HttpApi, HttpMethod, HttpStage, LogGroupLogDestination } from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
@@ -357,6 +357,8 @@ export class AppStack extends Stack {
   private suppressBucketDeploymentFindings(): void {
     const provider = this.node.children.find((c) => c.node.id.startsWith('Custom::CDKBucketDeployment'));
     if (provider === undefined) throw new Error('BucketDeployment provider not found');
+    // cdk-nag names the real account when synth knows it, as in every deploy, and the pseudo parameter otherwise.
+    const account = Token.isUnresolved(this.account) ? '<AWS::AccountId>' : this.account;
     const fromCdk = 'CDK-provided BucketDeployment Lambda, which runs only during deploys:';
     suppress(provider, [
       {
@@ -368,7 +370,7 @@ export class AppStack extends Stack {
         reason: `${fromCdk} ${action} is limited to the CDK assets bucket and this stack's web bucket.`,
       })),
       {
-        id: `AwsSolutions-IAM5[Resource::arn:aws:s3:::cdk-hnb659fds-assets-<AWS::AccountId>-${this.region}/*]`,
+        id: `AwsSolutions-IAM5[Resource::arn:aws:s3:::cdk-hnb659fds-assets-${account}-${this.region}/*]`,
         reason: `${fromCdk} it reads the bundle zips that CDK uploaded to the bootstrap assets bucket.`,
       },
       {
