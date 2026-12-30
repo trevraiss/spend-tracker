@@ -40,13 +40,26 @@ export const rules: ReadonlyArray<{ id: string; pattern: RegExp; allow?: (match:
   { id: 'private-key', pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g },
 ];
 
+/**
+ * Native AOT metadata stores each .NET name after a length byte, and for a 32-character name that byte is "@".
+ * Two names side by side then read as "IndexOf@System.Collections.IList.Remove". Only that shape is allowed, and
+ * only in ELF binaries: at least 32 characters after the "@", with every dotted part in PascalCase.
+ */
+const isElf = (text: string): boolean => text.startsWith('\x7fELF');
+const isAotMetadataName = (match: string): boolean => {
+  const name = match.slice(match.indexOf('@') + 1);
+  return name.length >= 32 && name.split('.').every((part) => /^[A-Z][A-Za-z0-9]*[a-z][A-Za-z0-9]*$/.test(part));
+};
+
 export const redact = (match: string): string => `${match.slice(0, 4)}…(${String(match.length)} chars)`;
 
 export function scanText(file: string, text: string, skip: ReadonlySet<string> = new Set()): Finding[] {
   const out: Finding[] = [];
+  const elf = isElf(text);
   for (const { id, pattern, allow } of rules) {
     if (skip.has(id)) continue;
     for (const match of new Set(text.match(pattern) ?? [])) {
+      if (elf && id === 'email' && isAotMetadataName(match)) continue;
       if (!allow?.(match)) out.push({ file, rule: id, redacted: redact(match) });
     }
   }

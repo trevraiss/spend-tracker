@@ -59,6 +59,35 @@ describe('artifact leak scan (SEC-18)', () => {
     expect(scanText('bundle.js', text)).toEqual([]);
   });
 
+  describe('.NET names in a Native AOT binary', () => {
+    const elf = (s: string) => `\x7fELF\0${s}\0`;
+    // Real matches from the API binary: "@" is the length byte of the 32-character name after it.
+    const names = [
+      '2System.ComponentModel.dll@Amazon.Lambda.Logging.AspNetCore',
+      'ManifestBasedResourceGroveler@MissingManifestResourceExceptionBMissingSatelliteAssemblyException.ResourceFallbackManager',
+      'System.Collections.IList.Remove@System.Collections.IList.IndexOf',
+    ];
+
+    it.each(names)('allows %s in an ELF binary only', (name) => {
+      expect(scanText('bootstrap', elf(name))).toEqual([]);
+      expect(scanText('bundle.js', name).map((f) => f.rule)).toEqual(['email']);
+    });
+
+    it.each([
+      'real.person@gmail.com',
+      'Real.Person@Gmail.Com',
+      'real.person@a-long-company-name.department.example-corp.com.au',
+      'real.person@gmail.comBMissingSatelliteAssemblyException.ResourceFallbackManager',
+      'real.person@gmail.com.MissingSatelliteAssemblyException.ResourceFallbackManager',
+    ])('still finds %s in an ELF binary', (address) => {
+      expect(scanText('bootstrap', elf(address)).map((f) => f.rule)).toEqual(['email']);
+    });
+
+    it('still applies every other rule to an ELF binary', () => {
+      for (const [rule, text] of cases) expect(scanText('bootstrap', elf(text)).map((f) => f.rule)).toContain(rule);
+    });
+  });
+
   it('skips only the rules it is told to, and only known ones', () => {
     const text = `author: real.person@gmail.com, pool: ${fake.pool}`;
     expect(scanText('bom.json', text, new Set(['email'])).map((f) => f.rule)).toEqual(['cognito-user-pool-id']);
