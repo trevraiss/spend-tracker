@@ -63,7 +63,8 @@ describe('workflow policy (SEC-17b)', () => {
 
   it('allows id-token: write in deploy.yml, bootstrap.yml and build.yml, and in jobs that call deploy or build', () => {
     const withIdToken = good().source.replace('permissions: { contents: read }', 'permissions: { contents: read, id-token: write }');
-    for (const file of ['deploy.yml', 'bootstrap.yml', 'build.yml']) expect(rules(file, withIdToken)).toEqual([]);
+    const inEnvironment = withIdToken.replace('    timeout-minutes: 10\n', '    timeout-minutes: 10\n    environment: build\n');
+    for (const file of ['deploy.yml', 'bootstrap.yml', 'build.yml']) expect(rules(file, inEnvironment)).toEqual([]);
     const caller = (callee: string) => `
 on: { push: { branches: [main] } }
 permissions: {}
@@ -76,6 +77,19 @@ jobs:
     expect(rules('main.yml', caller('./.github/workflows/build.yml'))).toEqual([]);
     expect(rules('main.yml', caller('./.github/workflows/other.yml'))).toContain('id-token-scope');
     expect(rules('main.yml', caller(`someone/workflows/.github/workflows/deploy.yml@${sha}`))).toContain('id-token-scope');
+  });
+
+  it('requires an environment on every job that requests an OIDC token, and only the secret-free one in build.yml', () => {
+    const job = (environment: string) =>
+      good().source
+        .replace('permissions: { contents: read }', 'permissions: { contents: read, id-token: write }')
+        .replace('    timeout-minutes: 10\n', `    timeout-minutes: 10\n${environment}`);
+    for (const file of ['deploy.yml', 'bootstrap.yml', 'build.yml']) expect(rules(file, job(''))).toEqual(['id-token-environment']);
+    expect(rules('deploy.yml', job('    environment: dev\n'))).toEqual([]);
+    expect(rules('build.yml', job('    environment: { name: build }\n'))).toEqual([]);
+    for (const env of ['dev', 'prod', '${{ inputs.environment }}']) {
+      expect(rules('build.yml', job(`    environment: ${env}\n`))).toEqual(['id-token-environment']);
+    }
   });
 
   it('requires docker actions to be pinned by digest', () => {

@@ -23,6 +23,9 @@ export const idTokenWorkflows = ['deploy.yml', 'bootstrap.yml', 'build.yml'];
 /** Reusable workflows a caller job may grant id-token to, since a callee can't exceed its caller's permissions. */
 export const idTokenCallees = ['./.github/workflows/deploy.yml', './.github/workflows/build.yml'];
 
+/** The environment build.yml signs in. It holds no secrets or variables, and no AWS role trusts it. */
+export const buildEnvironment = 'build';
+
 const pinned = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_./-]+@[0-9a-f]{40}$/;
 
 function permissionViolations(file: string, job: string | undefined, permissions: unknown, mayUseIdToken: boolean) {
@@ -77,6 +80,18 @@ export function checkWorkflow(file: string, source: string): Violation[] {
     out.push(...permissionViolations(file, name, value['permissions'], mayUseIdToken));
     out.push(...usesViolations(file, name, callee));
     if (callee !== undefined) continue; // A reusable-workflow call has no steps or runner of its own.
+
+    // The customised OIDC subject includes the environment, so a token request without one fails (ADR-0019).
+    // build.yml only signs, so its environment is the one with no secrets, never dev or prod.
+    const permissions = value['permissions'];
+    if (isObj(permissions) && permissions['id-token'] === 'write') {
+      const environment = isObj(value['environment']) ? value['environment']['name'] : value['environment'];
+      if (typeof environment !== 'string' || environment === '') {
+        out.push({ file, job: name, rule: 'id-token-environment', message: 'a job with id-token: write must set environment' });
+      } else if (file === 'build.yml' && environment !== buildEnvironment) {
+        out.push({ file, job: name, rule: 'id-token-environment', message: `build.yml may only use the ${buildEnvironment} environment` });
+      }
+    }
 
     const runsOn = JSON.stringify(value['runs-on'] ?? '');
     if (/self-hosted/i.test(runsOn)) {

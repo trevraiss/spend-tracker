@@ -73,6 +73,9 @@ jobs:
     needs: api
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # The repository's OIDC subject includes the environment (ADR-0019), so GitHub issues no token without one.
+    # "build" holds no secrets or variables, and no AWS role trusts it. Never use dev or prod here.
+    environment: build
     permissions:
       contents: read
       id-token: write # Sigstore signing for the build provenance attestation
