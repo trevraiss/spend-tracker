@@ -8,6 +8,7 @@ import { CfnBudget } from 'aws-cdk-lib/aws-budgets';
 import { Trail } from 'aws-cdk-lib/aws-cloudtrail';
 import { Alarm, ComparisonOperator, TreatMissingData } from 'aws-cdk-lib/aws-cloudwatch';
 import { SnsAction } from 'aws-cdk-lib/aws-cloudwatch-actions';
+import { PolicyStatement, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import type { IKey } from 'aws-cdk-lib/aws-kms';
 import type { IFunction } from 'aws-cdk-lib/aws-lambda';
 import { BlockPublicAccess, Bucket, BucketEncryption, ObjectOwnership } from 'aws-cdk-lib/aws-s3';
@@ -16,6 +17,7 @@ import { EmailSubscription } from 'aws-cdk-lib/aws-sns-subscriptions';
 import type { Construct } from 'constructs';
 import type { DeployConfig } from '../config.ts';
 import { suppress } from '../security.ts';
+import { trailArn, trailName } from './keys.ts';
 
 export interface ObservabilityStackProps extends StackProps {
   readonly config: DeployConfig;
@@ -96,13 +98,39 @@ export class ObservabilityStack extends Stack {
       lifecycleRules: [{ expiration: Duration.days(365), noncurrentVersionExpiration: Duration.days(30) }],
       removalPolicy: RemovalPolicy.RETAIN,
     });
-    new Trail(this, 'Trail', {
-      bucket: trailBucket,
+    // CDK's own CloudTrail statements would let any account's trail use the bucket (no aws:SourceArn). They aren't
+    // added to a bucket referenced by name, so the same grants are made here for this trail only.
+    const cloudTrail = new ServicePrincipal('cloudtrail.amazonaws.com');
+    const fromThisTrail = { 'aws:SourceArn': trailArn(config.environment) };
+    trailBucket.addToResourcePolicy(
+      new PolicyStatement({
+        sid: 'CloudTrailAclCheck',
+        principals: [cloudTrail],
+        actions: ['s3:GetBucketAcl'],
+        resources: [trailBucket.bucketArn],
+        conditions: { StringEquals: fromThisTrail },
+      }),
+    );
+    trailBucket.addToResourcePolicy(
+      new PolicyStatement({
+        sid: 'CloudTrailWrite',
+        principals: [cloudTrail],
+        actions: ['s3:PutObject'],
+        resources: [trailBucket.arnForObjects(`AWSLogs/${this.account}/*`)],
+        conditions: { StringEquals: { ...fromThisTrail, 's3:x-amz-acl': 'bucket-owner-full-control' } },
+      }),
+    );
+    const trail = new Trail(this, 'Trail', {
+      trailName: trailName(config.environment),
+      bucket: Bucket.fromBucketName(this, 'TrailLogsByName', trailBucket.bucketName),
       encryptionKey: props.logsKey,
       enableFileValidation: true,
       includeGlobalServiceEvents: true,
       isMultiRegionTrail: true,
     });
+    // CloudTrail checks its access when the trail is created, so the bucket policy must exist first.
+    if (trailBucket.policy === undefined) throw new Error('trail bucket policy missing');
+    trail.node.addDependency(trailBucket.policy);
 
     suppress(trailBucket, [
       {
