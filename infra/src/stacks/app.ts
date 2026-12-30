@@ -332,6 +332,8 @@ export class AppStack extends Stack {
       });
     }
 
+    // Both are read by ci/src/check-deployment.ts after each deploy.
+    new CfnOutput(this, 'ApiUrl', { value: `https://${this.httpApi.apiId}.execute-api.${Aws.REGION}.amazonaws.com/` });
     new CfnOutput(this, 'SiteUrl', { value: `https://${distribution.distributionDomainName}/` });
 
     this.addSuppressions(webBucket, distribution, originSecret);

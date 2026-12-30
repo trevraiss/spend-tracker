@@ -12,6 +12,7 @@
 #    the deploy guard accepts (ADR-0021).
 # 4. IAM Access Analyzer on the synthesised policies (SEC-9).
 # 5. cdk deploy of exactly that cloud assembly. Output is redacted; stack outputs go to a file (SEC-18).
+# 6. Check the live app: a deploy can succeed while the API can't start.
 
 name: deploy
 
@@ -135,3 +136,5 @@ jobs:
         run: |
           npx cdk deploy --app cdk.out --all --require-approval never --progress events \
             --outputs-file "$RUNNER_TEMP/stack-outputs.json" 2>&1 | node ../ci/src/redact-stream.ts
+      - name: Check the live app
+        run: node ci/src/check-deployment.ts "$RUNNER_TEMP/stack-outputs.json"
