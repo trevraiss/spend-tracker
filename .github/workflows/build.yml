@@ -23,8 +23,10 @@ permissions: {}
 
 jobs:
   # The API as a Native AOT binary for Lambda's provided.al2023 arm64 runtime, built on an arm64 runner.
+  # Not ubuntu-24.04-arm: a binary linked there needs glibc 2.38, but Amazon Linux 2023 has 2.34, so it can't load
+  # on Lambda. The smoke test runs in Lambda's own image to catch this.
   api:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-22.04-arm
     timeout-minutes: 30
     permissions:
       contents: read
@@ -50,8 +52,8 @@ jobs:
             -o "$RUNNER_TEMP/publish/api"
           mkdir -p "$RUNNER_TEMP/out/api" "$RUNNER_TEMP/out/sbom"
           cp "$RUNNER_TEMP/publish/api/SpendTracker.Api" "$RUNNER_TEMP/out/api/bootstrap"
-      - name: AOT smoke test
-        run: node ci/src/smoke-api.ts "$RUNNER_TEMP/out/api/bootstrap"
+      - name: AOT smoke test in Lambda's OS image
+        run: node ci/src/smoke-api.ts --lambda-image "$RUNNER_TEMP/out/api/bootstrap"
       - name: SBOM (CycloneDX, runtime dependencies)
         run: |
           dotnet tool restore
