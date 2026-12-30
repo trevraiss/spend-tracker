@@ -3,10 +3,12 @@
   <Folder Name="/src/">
     <Project Path="src/SpendTracker.Api/SpendTracker.Api.csproj" />
     <Project Path="src/SpendTracker.Data/SpendTracker.Data.csproj" />
+    <Project Path="src/SpendTracker.Domain/SpendTracker.Domain.csproj" />
     <Project Path="src/SpendTracker.Migrator/SpendTracker.Migrator.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SpendTracker.Data.Tests/SpendTracker.Data.Tests.csproj" />
+    <Project Path="tests/SpendTracker.Domain.Tests/SpendTracker.Domain.Tests.csproj" />
     <Project Path="tests/SpendTracker.E2eHost/SpendTracker.E2eHost.csproj" />
     <Project Path="tests/SpendTracker.IntegrationTests/SpendTracker.IntegrationTests.csproj" />
     <Project Path="tests/SpendTracker.SecurityTests/SpendTracker.SecurityTests.csproj" />
