@@ -26,6 +26,12 @@ export const idTokenCallees = ['./.github/workflows/deploy.yml', './.github/work
 /** The environment build.yml signs in. It holds no secrets or variables, and no AWS role trusts it. */
 export const buildEnvironment = 'build';
 
+/** What a job calling deploy.yml passes: exactly the environment secrets it needs, by name. */
+const deploySecrets = {
+  DEPLOY_CONFIG: '${{ secrets.DEPLOY_CONFIG }}',
+  AWS_DEPLOY_ROLE_ARN: '${{ secrets.AWS_DEPLOY_ROLE_ARN }}',
+};
+
 const pinned = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_./-]+@[0-9a-f]{40}$/;
 
 function permissionViolations(file: string, job: string | undefined, permissions: unknown, mayUseIdToken: boolean) {
@@ -80,10 +86,10 @@ export function checkWorkflow(file: string, source: string): Violation[] {
     out.push(...permissionViolations(file, name, value['permissions'], mayUseIdToken));
     out.push(...usesViolations(file, name, callee));
     // An unpassed environment secret is silently empty in a reusable workflow, and "inherit" would hand over every
-    // secret, so callers pass deploy.yml exactly the one it needs and other workflows none.
+    // secret, so callers pass deploy.yml exactly the ones it needs and other workflows none.
     if (callee !== undefined) {
       const passed = value['secrets'] === undefined ? '{}' : JSON.stringify(value['secrets']);
-      const want = callee === './.github/workflows/deploy.yml' ? JSON.stringify({ DEPLOY_CONFIG: '${{ secrets.DEPLOY_CONFIG }}' }) : '{}';
+      const want = callee === './.github/workflows/deploy.yml' ? JSON.stringify(deploySecrets) : '{}';
       if (passed !== want) {
         out.push({ file, job: name, rule: 'caller-secrets', message: `a job calling ${callee} must pass exactly these secrets: ${want}` });
       }
@@ -118,6 +124,9 @@ export function checkWorkflow(file: string, source: string): Violation[] {
 
       if (/^actions\/checkout@/.test(uses) && String(withs['persist-credentials']) !== 'false') {
         out.push({ file, job: name, rule: 'checkout-credentials', message: 'actions/checkout needs persist-credentials: false' });
+      }
+      if (String(withs['role-to-assume'] ?? '').includes('vars.')) {
+        out.push({ file, job: name, rule: 'role-arn-secret', message: 'role-to-assume must come from a secret: the public log shows variables, and the ARN contains the AWS account ID' });
       }
       if (typeof step['run'] === 'string' && step['run'].includes('${{')) {
         out.push({

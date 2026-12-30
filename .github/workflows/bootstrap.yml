@@ -44,7 +44,7 @@ jobs:
         run: node ci/src/deploy-region.ts
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
-          role-to-assume: ${{ vars.AWS_BOOTSTRAP_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_BOOTSTRAP_ROLE_ARN }} # a secret, because it contains the account ID
           aws-region: ${{ steps.config.outputs.region }}
           mask-aws-account-id: true
           role-duration-seconds: 3600

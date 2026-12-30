@@ -38,4 +38,6 @@ jobs:
       artifact-name: ${{ needs.build.outputs.artifact-name }}
       previous-ref: ${{ github.event.before }}
     secrets:
-      DEPLOY_CONFIG: ${{ secrets.DEPLOY_CONFIG }} # deploy.yml's job gets the environment's value
+      # deploy.yml's job gets the environment's values
+      DEPLOY_CONFIG: ${{ secrets.DEPLOY_CONFIG }}
+      AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}

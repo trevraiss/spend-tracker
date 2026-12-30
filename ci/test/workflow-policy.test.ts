@@ -73,14 +73,15 @@ jobs:
     uses: ${callee}
     permissions: { contents: read, id-token: write }
 ${extra}`;
-    const config = '    secrets: { DEPLOY_CONFIG: "${{ secrets.DEPLOY_CONFIG }}" }\n';
+    const onlyConfig = '    secrets: { DEPLOY_CONFIG: "${{ secrets.DEPLOY_CONFIG }}" }\n';
+    const config = onlyConfig.replace(' }\n', ', AWS_DEPLOY_ROLE_ARN: "${{ secrets.AWS_DEPLOY_ROLE_ARN }}" }\n');
     expect(rules('main.yml', caller('./.github/workflows/deploy.yml', config))).toEqual([]);
     expect(rules('main.yml', caller('./.github/workflows/build.yml'))).toEqual([]);
     expect(rules('main.yml', caller('./.github/workflows/other.yml'))).toContain('id-token-scope');
     expect(rules('main.yml', caller(`someone/workflows/.github/workflows/deploy.yml@${sha}`))).toContain('id-token-scope');
 
-    // Callers pass deploy.yml its one secret by name, and nothing else gets any.
-    for (const extra of ['', '    secrets: inherit\n', config.replace(' }\n', ', OTHER: x }\n')]) {
+    // Callers pass deploy.yml its secrets by name, and nothing else gets any.
+    for (const extra of ['', onlyConfig, '    secrets: inherit\n', config.replace(' }\n', ', OTHER: x }\n')]) {
       expect(rules('main.yml', caller('./.github/workflows/deploy.yml', extra))).toEqual(['caller-secrets']);
     }
     for (const extra of ['    secrets: inherit\n', config]) {
@@ -99,6 +100,13 @@ ${extra}`;
     for (const env of ['dev', 'prod', '${{ inputs.environment }}']) {
       expect(rules('build.yml', job(`    environment: ${env}\n`))).toEqual(['id-token-environment']);
     }
+  });
+
+  it('refuses an AWS role ARN from a variable, which the public log would show', () => {
+    const signIn = (source: string) =>
+      `${good().source.trimEnd()}\n      - uses: aws-actions/configure-aws-credentials@${sha} # v6\n        with: { role-to-assume: "\${{ ${source} }}" }\n`;
+    expect(rules('deploy.yml', signIn('vars.AWS_DEPLOY_ROLE_ARN'))).toEqual(['role-arn-secret']);
+    expect(rules('deploy.yml', signIn('secrets.AWS_DEPLOY_ROLE_ARN'))).toEqual([]);
   });
 
   it('requires docker actions to be pinned by digest', () => {
