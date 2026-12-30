@@ -10,13 +10,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SpendTracker.Api.Security;
 using SpendTracker.Data;
+using SpendTracker.Data.Accounts;
 using SpendTracker.Data.Users;
 
 namespace SpendTracker.SecurityTests.TestSupport;
 
 /// <summary>
-/// Hosts the real API pipeline in memory. The only test substitutions are the user directory (in-memory)
-/// and a startup filter that plays API Gateway's part: it puts a JWT authorizer context into
+/// Hosts the real API pipeline in memory. The only test substitutions are the user directory and account store
+/// (in-memory) and a startup filter that plays API Gateway's part: it puts a JWT authorizer context into
 /// <c>HttpContext.Items</c>, exactly where the Lambda hosting layer puts it in production.
 /// </summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>
@@ -44,7 +45,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("OriginVerify:Secret", _originSecret ?? string.Empty);
         builder.ConfigureTestServices(static services =>
         {
+            services.RemoveAll<ISqlDatabase>();
             services.RemoveAll<ISqlExecutor>();
+            services.RemoveAll<IAccountStore>();
+            services.AddSingleton<IAccountStore, InMemoryAccountStore>();
             services.RemoveAll<IUserDirectory>();
             services.AddSingleton<IUserDirectory>(TestUsers.Directory);
             services.AddSingleton<IStartupFilter, FakeApiGatewayAuthorizer>();

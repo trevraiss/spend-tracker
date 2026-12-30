@@ -9,6 +9,13 @@ namespace SpendTracker.SecurityTests;
 /// <summary>SEC-1: broken authorisation (solution design §10.1).</summary>
 public sealed class Sec1BrokenAuthorisationTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
+    /// <summary>A valid body for each route that needs one. Every other request sends an empty object.</summary>
+    private static readonly Dictionary<string, string> Bodies = new(StringComparer.Ordinal)
+    {
+        ["POST /api/admin/accounts"] = AccountEndpointTests.ValidBody,
+        ["PUT /api/admin/accounts/{id:long}"] = AccountEndpointTests.ValidBody.Replace("Everyday", "Renamed", StringComparison.Ordinal),
+    };
+
     private static readonly string[] ExplicitPolicies = [Policies.Member, Policies.Admin];
 
     /// <summary>SEC-1(a): every endpoint other than /api/health names Member or Admin, and nothing else is anonymous.</summary>
@@ -93,7 +100,7 @@ public sealed class Sec1BrokenAuthorisationTests(ApiFactory factory) : IClassFix
             using var request = new HttpRequestMessage(new HttpMethod(route.Method), route.SampleUrl);
             if (route.Method is "POST" or "PUT" or "PATCH")
             {
-                request.Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+                request.Content = new StringContent(Bodies.GetValueOrDefault(route.Key, "{}"), System.Text.Encoding.UTF8, "application/json");
             }
 
             using var response = await client.SendAsync(request, ct);

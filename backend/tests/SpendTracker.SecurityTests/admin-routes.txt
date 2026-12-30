@@ -2,3 +2,7 @@
 # SEC-1: the route inventory test fails if the API's admin routes differ from this list.
 # Adding or removing an admin route means updating this file in the same PR (CODEOWNERS review).
 GET /api/admin/users
+POST /api/admin/accounts
+PUT /api/admin/accounts/{id:long}
+POST /api/admin/accounts/{id:long}/archive
+POST /api/admin/accounts/{id:long}/restore

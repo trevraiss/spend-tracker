@@ -7,6 +7,7 @@ using MySqlConnector;
 using SpendTracker.Api.Endpoints;
 using SpendTracker.Api.Security;
 using SpendTracker.Data;
+using SpendTracker.Data.Accounts;
 using SpendTracker.Data.Users;
 
 namespace SpendTracker.Api;
@@ -20,6 +21,9 @@ internal static class ApiSetup
             o.SerializerOptions.TypeInfoResolverChain.Insert(0, ApiJsonContext.Default);
             // Numbers are numbers: don't accept "123" for an integer (also keeps the OpenAPI types exact).
             o.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict;
+            // Requests must match the contract: every field present, and null only where it's allowed.
+            o.SerializerOptions.RespectNullableAnnotations = true;
+            o.SerializerOptions.RespectRequiredConstructorParameters = true;
         });
         services.AddProblemDetails();
         services.AddOpenApi(static o => o.AddDocumentTransformer<OpenApiSecurityTransformer>());
@@ -38,8 +42,10 @@ internal static class ApiSetup
         services.AddSpendTrackerAuthorization();
 
         services.AddSingleton(static _ => AboutResponseFactory.Create());
-        services.AddSingleton<ISqlExecutor>(static sp => CreateSqlExecutor(sp.GetRequiredService<IConfiguration>()));
+        services.AddSingleton<ISqlDatabase>(static sp => CreateDatabase(sp.GetRequiredService<IConfiguration>()));
+        services.AddSingleton<ISqlExecutor>(static sp => sp.GetRequiredService<ISqlDatabase>());
         services.AddSingleton<IUserDirectory, UserRepository>();
+        services.AddSingleton<IAccountStore, AccountRepository>();
         return services;
     }
 
@@ -55,7 +61,7 @@ internal static class ApiSetup
         return app;
     }
 
-    private static ISqlExecutor CreateSqlExecutor(IConfiguration configuration)
+    private static ISqlDatabase CreateDatabase(IConfiguration configuration)
     {
         var section = configuration.GetSection("Database");
         return section["Provider"] switch
@@ -64,7 +70,7 @@ internal static class ApiSetup
                 new AmazonRDSDataServiceClient(),
                 new DataApiOptions(Required(section, "ResourceArn"), Required(section, "SecretArn"), Required(section, "Name"))),
             "MySql" => new MySqlConnectorSqlExecutor(new MySqlDataSource(Required(section, "ConnectionString"))),
-            _ => throw new OptionsValidationException("Database", typeof(ISqlExecutor),
+            _ => throw new OptionsValidationException("Database", typeof(ISqlDatabase),
                 ["Database:Provider must be 'DataApi' or 'MySql'."]),
         };
     }
@@ -72,5 +78,5 @@ internal static class ApiSetup
     private static string Required(IConfigurationSection section, string key) =>
         section[key] is { Length: > 0 } value
             ? value
-            : throw new OptionsValidationException("Database", typeof(ISqlExecutor), [$"Database:{key} is required."]);
+            : throw new OptionsValidationException("Database", typeof(ISqlDatabase), [$"Database:{key} is required."]);
 }

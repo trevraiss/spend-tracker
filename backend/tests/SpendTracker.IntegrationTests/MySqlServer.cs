@@ -31,9 +31,9 @@ public sealed class MySqlServer : IAsyncLifetime
         }
     }
 
-    public ISqlExecutor Admin() => As(user: null, password: null);
+    public ISqlDatabase Admin() => As(user: null, password: null);
 
-    public ISqlExecutor As(string? user, string? password)
+    public ISqlDatabase As(string? user, string? password)
     {
         Assert.SkipWhen(_unavailable is not null, _unavailable ?? "");
         var connection = new MySqlConnectionStringBuilder(_container!.GetConnectionString()) { Pooling = false };

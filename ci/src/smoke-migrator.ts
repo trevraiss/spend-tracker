@@ -29,6 +29,8 @@ export const expectedStatements: readonly RegExp[] = [
   /^CREATE TABLE IF NOT EXISTS schema_migrations/,
   /^CREATE TABLE users/,
   /^INSERT INTO schema_migrations/,
+  /^CREATE TABLE accounts/,
+  /^INSERT INTO schema_migrations/,
   /^CREATE USER IF NOT EXISTS 'app'@'%'/,
   /^GRANT SELECT, INSERT, UPDATE, DELETE ON `spend\\_tracker`\.\* TO 'app'@'%'$/,
   /^INSERT INTO users/,

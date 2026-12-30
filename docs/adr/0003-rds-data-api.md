@@ -38,7 +38,7 @@ All SQL goes through `ISqlExecutor`. `DataApiSqlExecutor` is the production impl
 - Transactions go through Data API calls (`BeginTransaction` / `CommitTransaction`).
 - Each call adds tens of milliseconds.
 - There's no ADO.NET driver, so we can't use an ORM ([ADR-0008](0008-hand-written-sql-no-orm.md)).
-- A paused cluster returns `DatabaseResumingException` until it has resumed. Retrying that isn't built yet; it's marked TODO(S1) in the executor.
+- A paused cluster returns `DatabaseResumingException` until it has resumed. The executor retries for up to 24 seconds, so the first request after a pause can be slow.
 
 ## Revisit when
 
