@@ -50,5 +50,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="SpendTracker.SecurityTests" />
+    <InternalsVisibleTo Include="SpendTracker.E2eHost" />
   </ItemGroup>
 </Project>

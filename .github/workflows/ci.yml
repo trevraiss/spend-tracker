@@ -117,6 +117,27 @@ jobs:
         shell: bash
         run: git diff --exit-code -- api/openapi.json
 
+  # The browser suite: both production builds under the deployed CSP, with the real API and a pretend Cognito.
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: npm ci
+      - run: npm exec --workspace web/e2e -- playwright install chromium
+      - run: npm run e2e
+
   # 4. Infrastructure templates: CLI synth, cfn-lint, and cfn-guard on the one-time setup template (SEC-19a).
   infra-templates:
     runs-on: ubuntu-24.04
@@ -212,7 +233,7 @@ jobs:
   # The single required status check.
   ci:
     if: always()
-    needs: [secrets-scan, workflows, web, backend, infra-templates, supply-chain, codeql]
+    needs: [secrets-scan, workflows, web, backend, e2e, infra-templates, supply-chain, codeql]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

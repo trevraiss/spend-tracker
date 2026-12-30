@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Amazon.Lambda.APIGatewayEvents;
-using Amazon.Lambda.AspNetCoreServer;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -24,11 +21,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     public const string OriginSecret = "test-only-origin-secret-not-used-anywhere-else";
 
-    /// <summary>Test-host-only header naming the subject API Gateway would have validated. Production never reads it.</summary>
-    public const string TestSubjectHeader = "x-test-authorizer-sub";
-
-    /// <summary>Test-host-only header overriding the token_use claim (defaults to "access").</summary>
-    public const string TestTokenUseHeader = "x-test-authorizer-token-use";
+    public const string TestSubjectHeader = FakeApiGatewayAuthorizer.SubjectHeader;
+    public const string TestTokenUseHeader = FakeApiGatewayAuthorizer.TokenUseHeader;
 
     private readonly string? _originSecret;
 
@@ -70,35 +64,5 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         }
 
         return client;
-    }
-
-    private sealed class FakeApiGatewayAuthorizer : IStartupFilter
-    {
-        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
-        {
-            app.Use(static (context, nextMiddleware) =>
-            {
-                if (context.Request.Headers[TestSubjectHeader] is [{ } subject])
-                {
-                    var tokenUse = context.Request.Headers[TestTokenUseHeader] is [{ } t] ? t : "access";
-                    context.Items[AbstractAspNetCoreFunction.LAMBDA_REQUEST_OBJECT] = new APIGatewayHttpApiV2ProxyRequest
-                    {
-                        RequestContext = new APIGatewayHttpApiV2ProxyRequest.ProxyRequestContext
-                        {
-                            Authorizer = new APIGatewayHttpApiV2ProxyRequest.AuthorizerDescription
-                            {
-                                Jwt = new APIGatewayHttpApiV2ProxyRequest.AuthorizerDescription.JwtDescription
-                                {
-                                    Claims = new Dictionary<string, string> { ["sub"] = subject, ["token_use"] = tokenUse },
-                                },
-                            },
-                        },
-                    };
-                }
-
-                return nextMiddleware(context);
-            });
-            next(app);
-        };
     }
 }

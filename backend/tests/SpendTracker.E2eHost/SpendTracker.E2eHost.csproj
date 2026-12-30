@@ -1,0 +1,18 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- The real API on Kestrel for the browser suite (web/e2e), with test users and in-memory accounts. Never deployed. -->
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPublishable>false</IsPublishable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SpendTracker.Api\SpendTracker.Api.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\SpendTracker.SecurityTests\TestSupport\FakeApiGatewayAuthorizer.cs" LinkBase="TestSupport" />
+    <Compile Include="..\SpendTracker.SecurityTests\TestSupport\InMemoryAccountStore.cs" LinkBase="TestSupport" />
+    <Compile Include="..\SpendTracker.SecurityTests\TestSupport\TestUsers.cs" LinkBase="TestSupport" />
+  </ItemGroup>
+</Project>

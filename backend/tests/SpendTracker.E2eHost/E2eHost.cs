@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using SpendTracker.Api;
+using SpendTracker.Data;
+using SpendTracker.Data.Accounts;
+using SpendTracker.Data.Users;
+using SpendTracker.SecurityTests.TestSupport;
+
+namespace SpendTracker.E2eHost;
+
+/// <summary>
+/// Runs the real API for the browser suite. Only the stores and API Gateway's part are substitutes; web/e2e/src/server.ts
+/// supplies the origin secret and the caller. IntegrationTests covers the real stores on MySQL.
+/// </summary>
+internal static class E2eHost
+{
+    private static Task Main(string[] args)
+    {
+        var builder = WebApplication.CreateSlimBuilder(args);
+        builder.Services.AddSpendTrackerApi(builder.Configuration);
+        builder.Services.RemoveAll<ISqlDatabase>();
+        builder.Services.RemoveAll<ISqlExecutor>();
+        builder.Services.Replace(ServiceDescriptor.Singleton(TestUsers.Directory));
+        builder.Services.Replace(ServiceDescriptor.Singleton<IAccountStore, InMemoryAccountStore>());
+        builder.Services.AddSingleton<IStartupFilter, FakeApiGatewayAuthorizer>();
+
+        var app = builder.Build();
+        app.UseSpendTrackerApi();
+        return app.RunAsync();
+    }
+}
