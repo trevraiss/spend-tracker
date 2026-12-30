@@ -584,7 +584,7 @@ GitHub is now **part of the production trust boundary**: whoever controls `main`
 - `DEPLOY_CONFIG` and test credentials are environment **secrets**. AWS account IDs are masked with `::add-mask::` as soon as they're known.
 - Artifacts carry no config (§3.1, CI step 6). CDK writes stack outputs to a temporary file and never prints them.
 - Playwright traces, videos and HAR files are off in CI. When a test fails, its trace is **redacted** (`Authorization`, cookies, tokens, and OAuth `code`/`state` removed), scanned, and only then uploaded, with 3-day retention. ZAP uploads a summary only.
-- Before upload, every artifact is scanned with gitleaks plus `ci/src/leak-scan.ts`: JWTs, email addresses (other than `example.*` domains), AWS account IDs, access keys, Cognito pool IDs and domains, API Gateway and CloudFront hosts, and private keys. Any hit fails the job, and matches are reported redacted, because the job log is public too.
+- Before upload, every artifact is scanned with gitleaks plus `ci/src/leak-scan.ts`: JWTs, email addresses (other than `example.*` domains, and .NET type names in the AOT binary that only look like addresses), AWS account IDs, access keys, Cognito pool IDs and domains, API Gateway and CloudFront hosts, and private keys. Any hit fails the job, and matches are reported redacted, because the job log is public too.
   - Account IDs are matched where they actually appear (in an ARN, as a quoted 12-digit string, or labelled as an account ID). A bare 12-digit number is too common in minified code to flag.
   - SBOMs are scanned with every rule except `email`: they carry the public author addresses of third-party packages from npm metadata, not anything from a deployment.
 
