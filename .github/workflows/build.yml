@@ -106,7 +106,7 @@ jobs:
           cp -r web/angular/dist/browser "$out/web/angular"
           npm sbom --sbom-format cyclonedx --omit dev --workspace web/react > "$out/sbom/web-react.cdx.json"
           npm sbom --sbom-format cyclonedx --omit dev --workspace web/angular > "$out/sbom/web-angular.cdx.json"
-          test -x "$out/api/bootstrap"
+          chmod +x "$out/api/bootstrap" # artifacts don't keep file modes
           test -f "$out/web/react/index.html"
           test -f "$out/web/angular/index.html"
           test -f "$out/setup/aws-setup.yaml"

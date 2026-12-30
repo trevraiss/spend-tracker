@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Only CI deploys (solution design §9.1, ADR-16): templates synthesised anywhere else can't be deployed.
 
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -11,7 +11,7 @@ import { prodConfig, synth, type Json } from './synth.ts';
 function fakeArtifacts(frontends: string[] = ['react', 'angular']): string {
   const dir = mkdtempSync(join(tmpdir(), 'spend-tracker-artifacts-'));
   mkdirSync(join(dir, 'api'));
-  writeFileSync(join(dir, 'api', 'bootstrap'), 'binary');
+  writeFileSync(join(dir, 'api', 'bootstrap'), 'binary', { mode: 0o755 });
   for (const f of frontends) {
     mkdirSync(join(dir, 'web', f), { recursive: true });
     writeFileSync(join(dir, 'web', f, 'index.html'), '<!doctype html>');
@@ -42,6 +42,12 @@ describe('deploy origin', () => {
 
   it('fails in CI when an attested artifact is missing, instead of deploying placeholders', () => {
     expect(() => resolveArtifacts('secret', ['react', 'angular'], ci(fakeArtifacts(['react'])))).toThrow(/angular/);
+  });
+
+  it.skipIf(process.platform === 'win32')('fails in CI when the API binary lost its execute bit', () => {
+    const dir = fakeArtifacts();
+    chmodSync(join(dir, 'api', 'bootstrap'), 0o644);
+    expect(() => resolveArtifacts('secret', ['react'], ci(dir))).toThrow(/not executable/);
   });
 });
 
