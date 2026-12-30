@@ -7,6 +7,11 @@ import { PolicyStatement, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import { Key } from 'aws-cdk-lib/aws-kms';
 import type { Construct } from 'constructs';
 
+/** The trail's name is fixed so the key and bucket policies can name the one trail allowed to use them. */
+export const trailName = (environment: string): string => `spend-tracker-${environment}`;
+export const trailArn = (environment: string): string =>
+  `arn:${Aws.PARTITION}:cloudtrail:${Aws.REGION}:${Aws.ACCOUNT_ID}:trail/${trailName(environment)}`;
+
 export class KeysStack extends Stack {
   readonly dataKey: Key;
   readonly logsKey: Key;
@@ -40,17 +45,27 @@ export class KeysStack extends Stack {
         },
       }),
     );
-    // CloudTrail writes encrypted log files for this account's trails only.
+    // CloudTrail encrypts log files for this app's trail only.
     this.logsKey.addToResourcePolicy(
       new PolicyStatement({
-        sid: 'CloudTrail',
+        sid: 'CloudTrailEncrypt',
         principals: [new ServicePrincipal('cloudtrail.amazonaws.com')],
-        actions: ['kms:GenerateDataKey*', 'kms:DescribeKey'],
+        actions: ['kms:GenerateDataKey*'],
         resources: ['*'],
         conditions: {
-          StringEquals: { 'aws:SourceAccount': Aws.ACCOUNT_ID },
+          StringEquals: { 'aws:SourceArn': trailArn(props.environment) },
           StringLike: { 'kms:EncryptionContext:aws:cloudtrail:arn': `arn:${Aws.PARTITION}:cloudtrail:*:${Aws.ACCOUNT_ID}:trail/*` },
         },
+      }),
+    );
+    // DescribeKey has no encryption context to match. CloudTrail needs Decrypt because the bucket uses an S3 Bucket Key.
+    this.logsKey.addToResourcePolicy(
+      new PolicyStatement({
+        sid: 'CloudTrailUseKey',
+        principals: [new ServicePrincipal('cloudtrail.amazonaws.com')],
+        actions: ['kms:DescribeKey', 'kms:Decrypt'],
+        resources: ['*'],
+        conditions: { StringEquals: { 'aws:SourceArn': trailArn(props.environment) } },
       }),
     );
     // CloudWatch alarms publish to the encrypted SNS topic.

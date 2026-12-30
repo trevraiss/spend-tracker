@@ -141,14 +141,28 @@
           "Sid": "CloudWatchLogs"
         },
         {
-          "Action": [
-            "kms:DescribeKey",
-            "kms:GenerateDataKey*"
-          ],
+          "Action": "kms:GenerateDataKey*",
           "Condition": {
             "StringEquals": {
-              "aws:SourceAccount": {
-                "Ref": "AWS::AccountId"
+              "aws:SourceArn": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition"
+                    },
+                    ":cloudtrail:",
+                    {
+                      "Ref": "AWS::Region"
+                    },
+                    ":",
+                    {
+                      "Ref": "AWS::AccountId"
+                    },
+                    ":trail/spend-tracker-dev"
+                  ]
+                ]
               }
             },
             "StringLike": {
@@ -175,7 +189,43 @@
             "Service": "cloudtrail.amazonaws.com"
           },
           "Resource": "*",
-          "Sid": "CloudTrail"
+          "Sid": "CloudTrailEncrypt"
+        },
+        {
+          "Action": [
+            "kms:Decrypt",
+            "kms:DescribeKey"
+          ],
+          "Condition": {
+            "StringEquals": {
+              "aws:SourceArn": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition"
+                    },
+                    ":cloudtrail:",
+                    {
+                      "Ref": "AWS::Region"
+                    },
+                    ":",
+                    {
+                      "Ref": "AWS::AccountId"
+                    },
+                    ":trail/spend-tracker-dev"
+                  ]
+                ]
+              }
+            }
+          },
+          "Effect": "Allow",
+          "Principal": {
+            "Service": "cloudtrail.amazonaws.com"
+          },
+          "Resource": "*",
+          "Sid": "CloudTrailUseKey"
         },
         {
           "Action": [
