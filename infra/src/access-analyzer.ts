@@ -24,6 +24,7 @@ type JsonObject = { [key: string]: Json };
 interface Template {
   Resources?: Record<string, { Type: string; Properties?: JsonObject }>;
   Parameters?: Record<string, { Default?: Json }>;
+  Outputs?: Record<string, { Value?: Json; Export?: { Name?: Json } }>;
 }
 
 /** No app role may ever be granted these (SEC-9). Checked by Access Analyzer before every deploy. */
@@ -63,6 +64,8 @@ export interface ResolveContext {
   readonly region: string;
   readonly stackName: string;
   readonly template: Template;
+  /** Every template in the deploy, so Fn::ImportValue resolves to what the exporting stack exports. */
+  readonly templates?: Readonly<Record<string, Template>>;
 }
 
 const placeholder = (logicalId: string) => `placeholder-${logicalId.toLowerCase()}`;
@@ -129,6 +132,19 @@ function getAtt(ctx: ResolveContext, logicalId: string, attribute: string): stri
   return attribute === 'Arn' || attribute.endsWith('.Arn') ? arnFor(ctx, logicalId) : `${placeholder(logicalId)}-${attribute.toLowerCase()}`;
 }
 
+/**
+ * The value another stack exports under this name. Resolving it there keeps ARNs valid: Access Analyzer rejects
+ * a policy whose Resource isn't an ARN.
+ */
+function imported(ctx: ResolveContext, name: string): Json | undefined {
+  for (const [stackName, template] of Object.entries(ctx.templates ?? {})) {
+    for (const output of Object.values(template.Outputs ?? {})) {
+      if (output.Export?.Name === name && output.Value !== undefined) return resolve(output.Value, { ...ctx, stackName, template });
+    }
+  }
+  return placeholder(`import-${name}`);
+}
+
 /** Replaces CloudFormation intrinsics with placeholder values; returns undefined for AWS::NoValue. */
 export function resolve(value: Json, ctx: ResolveContext): Json | undefined {
   if (Array.isArray(value)) return value.map((v) => resolve(v, ctx)).filter((v): v is Json => v !== undefined);
@@ -168,7 +184,7 @@ export function resolve(value: Json, ctx: ResolveContext): Json | undefined {
         return str(text).split(sep);
       }
       case 'Fn::ImportValue':
-        return placeholder(`import-${str(arg)}`);
+        return imported(ctx, str(arg));
       case 'Fn::If': {
         const [, whenTrue] = arg as [string, Json, Json];
         return resolve(whenTrue, ctx);
@@ -209,7 +225,7 @@ const policyType = (p: ExtractedPolicy) => (p.policyType.kind === 'identity' ? '
 export function validateTemplates(templates: Record<string, Template>, region: string, analyze: Analyzer): Finding[] {
   const findings: Finding[] = [];
   for (const [stackName, template] of Object.entries(templates)) {
-    const ctx: ResolveContext = { account: '111122223333', region, stackName, template };
+    const ctx: ResolveContext = { account: '111122223333', region, stackName, template, templates };
     for (const policy of extractPolicies(template)) {
       if (policy.policyType.kind === 'other') continue;
       const where = `${stackName}/${policy.id}`;
@@ -244,13 +260,22 @@ export function validateTemplates(templates: Record<string, Template>, region: s
   return findings;
 }
 
-/** Compares reference-policy snapshots: `previous` and `current` map snapshot file names to their JSON text. */
-export function compareSnapshots(previous: Record<string, string>, current: Record<string, string>, analyze: Analyzer): Finding[] {
+/**
+ * Compares reference-policy snapshots: `previous` and `current` map snapshot file names to their JSON text, and
+ * `templates` are those being deployed, used to resolve references. This only reports, so a policy that Access
+ * Analyzer can't compare (e.g. one referring to a resource that no longer exists) is a finding, not a failure.
+ */
+export function compareSnapshots(
+  previous: Record<string, string>,
+  current: Record<string, string>,
+  analyze: Analyzer,
+  templates: Record<string, Template> = {},
+): Finding[] {
   const findings: Finding[] = [];
   for (const [file, text] of Object.entries(current)) {
     const before = new Map((previous[file] ? (JSON.parse(previous[file]) as ExtractedPolicy[]) : []).map((p) => [p.id, p]));
     const stackName = file.replace(/\.json$/, '');
-    const ctx: ResolveContext = { account: '111122223333', region: 'us-east-1', stackName, template: {} };
+    const ctx: ResolveContext = { account: '111122223333', region: 'us-east-1', stackName, template: templates[stackName] ?? {}, templates };
     for (const policy of JSON.parse(text) as ExtractedPolicy[]) {
       if (policy.policyType.kind === 'other') continue;
       const where = `${stackName}/${policy.id}`;
@@ -260,11 +285,17 @@ export function compareSnapshots(previous: Record<string, string>, current: Reco
         continue;
       }
       if (JSON.stringify(old.document) === JSON.stringify(policy.document)) continue;
-      const result = analyze('check-no-new-access', {
-        'policy-type': policyType(policy),
-        'new-policy-document': JSON.stringify(resolve(policy.document, ctx)),
-        'existing-policy-document': JSON.stringify(resolve(old.document, ctx)),
-      });
+      let result: JsonObject;
+      try {
+        result = analyze('check-no-new-access', {
+          'policy-type': policyType(policy),
+          'new-policy-document': JSON.stringify(resolve(policy.document, ctx)),
+          'existing-policy-document': JSON.stringify(resolve(old.document, ctx)),
+        });
+      } catch {
+        findings.push({ where, check: 'check-no-new-access', blocking: false, message: 'changed, but Access Analyzer could not compare it; review the snapshot diff' });
+        continue;
+      }
       if (result['result'] !== 'PASS') {
         findings.push({ where, check: 'check-no-new-access', blocking: false, message: String(result['message'] ?? 'grants new access') });
       }
@@ -335,7 +366,7 @@ function main(args: string[]): void {
     } catch {
       findings.push({ where: previousRef, check: 'check-no-new-access', blocking: false, message: 'could not read the reference policies at the previous ref; access not compared' });
     }
-    if (previous) findings.push(...compareSnapshots(previous, snapshotsAt(undefined), analyze));
+    if (previous) findings.push(...compareSnapshots(previous, snapshotsAt(undefined), analyze, templates));
   }
   const { ok, markdown } = summarise(findings, previousRef);
   console.log(markdown);
