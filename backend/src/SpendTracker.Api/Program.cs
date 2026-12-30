@@ -2,9 +2,11 @@
 
 using Amazon.Lambda.Serialization.SystemTextJson;
 using SpendTracker.Api;
+using SpendTracker.Api.Security;
 
 var builder = WebApplication.CreateSlimBuilder(args);
 BuildTimeDocumentGeneration.AddEphemeralSecrets(builder.Configuration);
+await OriginSecretLoader.LoadAsync(builder.Configuration, OriginSecretLoader.CreateClient).ConfigureAwait(false);
 
 builder.Services.AddSpendTrackerApi(builder.Configuration);
 

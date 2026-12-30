@@ -2,6 +2,7 @@
 // SEC-9 (excess IAM permissions), SEC-19b (permissions boundary) and SEC-2d (only this API may invoke the API Lambda).
 
 import { beforeAll, describe, expect, it } from 'vitest';
+import { lambdaEnvironment } from '../../../ci/src/smoke-api.ts';
 import { asArray, identityStatements, synth, type Json, type Synth } from './synth.ts';
 
 let s: Synth;
@@ -114,6 +115,12 @@ describe('SEC-9: least privilege', () => {
 });
 
 describe('SEC-2d: API Lambda invocation', () => {
+  it('gives the API exactly the settings the build smoke test starts it with', () => {
+    const [, fn] = s.resources('AWS::Lambda::Function').find(([where]) => where.startsWith('app/ApiFunction')) ?? [];
+    const variables = ((fn?.['Properties'] as Json)['Environment'] as Json)['Variables'] as Json;
+    expect(Object.keys(variables).sort()).toEqual(Object.keys(lambdaEnvironment).sort());
+  });
+
   it('can be invoked only by API Gateway, from this HTTP API', () => {
     const permissions = s.templates.app.findResources('AWS::Lambda::Permission');
     const entries = Object.values(permissions).map((p) => (p as Json)['Properties'] as Json);
