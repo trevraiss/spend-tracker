@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { ChangeDetectionStrategy, Component, inject, resource } from '@angular/core';
-import { AppRuntime } from '../core/app-runtime';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { injectCurrentUser } from '../core/current-user';
 
 @Component({
   selector: 'st-home-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card">
-      <header class="row">
-        <h1>Spend Tracker</h1>
-        <button type="button" (click)="signOut()">Sign out</button>
-      </header>
+      <h1>Spend Tracker</h1>
       @if (me.isLoading()) {
         <p>Loading…</p>
       } @else if (me.error()) {
@@ -25,17 +22,5 @@ import { AppRuntime } from '../core/app-runtime';
   `,
 })
 export class HomePage {
-  readonly #runtime = inject(AppRuntime);
-
-  protected readonly me = resource({
-    loader: async () => {
-      const { data, error } = await this.#runtime.api.GET('/api/me');
-      if (error || !data) throw new Error('Could not load your profile');
-      return data;
-    },
-  });
-
-  protected signOut(): void {
-    void this.#runtime.auth.signOut();
-  }
+  protected readonly me = injectCurrentUser().profile;
 }

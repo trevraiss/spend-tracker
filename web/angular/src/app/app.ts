@@ -4,13 +4,15 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { AppRuntime } from './core/app-runtime';
 import { Footer } from './components/footer';
+import { NavBar } from './components/nav-bar';
 
 @Component({
   selector: 'st-root',
-  imports: [RouterOutlet, Footer],
+  imports: [RouterOutlet, Footer, NavBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="layout">
+      <st-nav-bar />
       <main class="content">
         @if (runtime.startupFailed()) {
           <h1>Spend Tracker can't start</h1>

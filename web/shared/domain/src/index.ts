@@ -23,3 +23,11 @@ export function formatMoney(amount: number, currency: string, locale = 'en-AU'):
 export function shortCommit(commit: string): string {
   return /^[0-9a-f]{40}$/.test(commit) ? commit.slice(0, 7) : commit;
 }
+
+/** Formats a yyyy-mm-dd date, e.g. "31 Jan 2026". The date has no time zone, so it never shifts by a day. */
+export function formatDate(date: string, locale = 'en-AU'): string {
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
+}
+
+export * from './accounts';
+export * from './currencies';
