@@ -46,6 +46,7 @@ By default, `sub` is `repo:<owner>/<repo>:<context>`. Names are not stable:
 **Costs we accept:**
 - Deployers must look up two numeric IDs and run the subject customisation once. The README and preflight check cover both.
 - Renaming the repository or owner changes `job_workflow_ref`, so the setup stack's `GitHubOwner` and `GitHubRepo` parameters must be updated too. The IDs don't change.
+- The subject customisation applies to every OIDC token in the repo, so every job that requests one must run in an environment. `build.yml`, which only signs attestations, uses `build`: it holds no secrets, and no AWS role trusts it.
 - Changing the workflow file names means updating the setup stack.
 
 ## Revisit when
