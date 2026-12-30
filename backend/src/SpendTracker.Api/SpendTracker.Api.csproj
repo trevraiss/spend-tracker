@@ -7,6 +7,11 @@
       Normal builds run the same trim/AOT analyzers and the minimal-API source generator, so AOT problems
       fail the PR build instead of the release build.
     -->
+    <!-- Declared here, not only on the publish command, so packages.lock.json covers the locked release restore. -->
+    <RuntimeIdentifiers>linux-arm64</RuntimeIdentifiers>
+    <PublishAot>true</PublishAot>
+    <!-- Without this, the SDK adds the build machine's own platform to the lock file, which then fails on any other OS. -->
+    <PublishRuntimeIdentifier>linux-arm64</PublishRuntimeIdentifier>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
     <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
