@@ -574,6 +574,7 @@ GitHub is now **part of the production trust boundary**: whoever controls `main`
 - Workflows start with `permissions: {}`, and each job grants only what it needs. Every job sets `timeout-minutes`.
 - **`id-token: write` appears only where an OIDC token is needed:** `deploy.yml` and `bootstrap.yml` (to assume the AWS roles, which trust only those two files, ADR-0019), `build.yml` (Sigstore signing for attestations, which can't assume an AWS role), and the caller jobs in `main.yml` and `release.yml` that invoke `deploy.yml` or `build.yml`, because a reusable workflow can't have more permissions than its caller.
 - **Every job that requests an OIDC token sets an `environment`.** The customised subject includes it (ADR-0019), so GitHub refuses the token otherwise. `build.yml` uses only `build`, which holds no secrets, never `dev` or `prod`.
+- **Callers of `deploy.yml` pass `DEPLOY_CONFIG` by name.** GitHub leaves an environment secret empty in a reusable workflow unless the caller passes it. `secrets: inherit` is not used, and `build.yml` gets no secrets.
 - No `pull_request_target` and no `workflow_run`. No `${{ }}` expression appears inside `run:` at all; values go through `env:` instead.
 - `actions/checkout` always uses `persist-credentials: false`.
 - `build.yml` uses **no caches**, so a poisoned cache can't reach a release.
@@ -768,6 +769,7 @@ Every threat in §7.1 has a **design control** and at least one **automated test
     - any workflow lacks a top-level `permissions: {}`, or any job uses `write-all` or `read-all`
     - `id-token: write` appears outside `deploy.yml`, `bootstrap.yml` and `build.yml`, other than in a job that calls `deploy.yml` or `build.yml`
     - a job with `id-token: write` sets no `environment`, or `build.yml` uses one other than `build`
+    - a job calling `deploy.yml` passes anything other than `DEPLOY_CONFIG`, or a job calling another workflow passes any secret
     - `pull_request_target` or `workflow_run` is used
     - any `uses:` isn't pinned to a 40-character SHA (or, for `docker://`, a digest)
     - `build.yml` uses any cache, including `setup-node`'s automatic package-manager cache

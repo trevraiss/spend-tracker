@@ -31,6 +31,11 @@ on:
         type: string
         required: false
         default: ''
+    secrets:
+      # An environment secret reaches a reusable workflow only if the caller passes it by name; otherwise it is
+      # silently empty. The value still comes from the environment set on the deploy job below.
+      DEPLOY_CONFIG:
+        required: true
 
 permissions: {}
 

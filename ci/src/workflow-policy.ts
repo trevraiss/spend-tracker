@@ -79,6 +79,15 @@ export function checkWorkflow(file: string, source: string): Violation[] {
     const mayUseIdToken = idTokenWorkflows.includes(file) || (callee !== undefined && idTokenCallees.includes(callee));
     out.push(...permissionViolations(file, name, value['permissions'], mayUseIdToken));
     out.push(...usesViolations(file, name, callee));
+    // An unpassed environment secret is silently empty in a reusable workflow, and "inherit" would hand over every
+    // secret, so callers pass deploy.yml exactly the one it needs and other workflows none.
+    if (callee !== undefined) {
+      const passed = value['secrets'] === undefined ? '{}' : JSON.stringify(value['secrets']);
+      const want = callee === './.github/workflows/deploy.yml' ? JSON.stringify({ DEPLOY_CONFIG: '${{ secrets.DEPLOY_CONFIG }}' }) : '{}';
+      if (passed !== want) {
+        out.push({ file, job: name, rule: 'caller-secrets', message: `a job calling ${callee} must pass exactly these secrets: ${want}` });
+      }
+    }
     if (callee !== undefined) continue; // A reusable-workflow call has no steps or runner of its own.
 
     // The customised OIDC subject includes the environment, so a token request without one fails (ADR-0019).
