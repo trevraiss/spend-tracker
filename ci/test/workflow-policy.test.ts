@@ -65,18 +65,27 @@ describe('workflow policy (SEC-17b)', () => {
     const withIdToken = good().source.replace('permissions: { contents: read }', 'permissions: { contents: read, id-token: write }');
     const inEnvironment = withIdToken.replace('    timeout-minutes: 10\n', '    timeout-minutes: 10\n    environment: build\n');
     for (const file of ['deploy.yml', 'bootstrap.yml', 'build.yml']) expect(rules(file, inEnvironment)).toEqual([]);
-    const caller = (callee: string) => `
+    const caller = (callee: string, extra = '') => `
 on: { push: { branches: [main] } }
 permissions: {}
 jobs:
   deploy:
     uses: ${callee}
     permissions: { contents: read, id-token: write }
-`;
-    expect(rules('main.yml', caller('./.github/workflows/deploy.yml'))).toEqual([]);
+${extra}`;
+    const config = '    secrets: { DEPLOY_CONFIG: "${{ secrets.DEPLOY_CONFIG }}" }\n';
+    expect(rules('main.yml', caller('./.github/workflows/deploy.yml', config))).toEqual([]);
     expect(rules('main.yml', caller('./.github/workflows/build.yml'))).toEqual([]);
     expect(rules('main.yml', caller('./.github/workflows/other.yml'))).toContain('id-token-scope');
     expect(rules('main.yml', caller(`someone/workflows/.github/workflows/deploy.yml@${sha}`))).toContain('id-token-scope');
+
+    // Callers pass deploy.yml its one secret by name, and nothing else gets any.
+    for (const extra of ['', '    secrets: inherit\n', config.replace(' }\n', ', OTHER: x }\n')]) {
+      expect(rules('main.yml', caller('./.github/workflows/deploy.yml', extra))).toEqual(['caller-secrets']);
+    }
+    for (const extra of ['    secrets: inherit\n', config]) {
+      expect(rules('main.yml', caller('./.github/workflows/build.yml', extra))).toEqual(['caller-secrets']);
+    }
   });
 
   it('requires an environment on every job that requests an OIDC token, and only the secret-free one in build.yml', () => {

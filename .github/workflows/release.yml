@@ -62,6 +62,8 @@ jobs:
       environment: dev
       artifact-name: ${{ needs.build.outputs.artifact-name }}
       previous-ref: ${{ needs.refs.outputs.previous-tag }}
+    secrets:
+      DEPLOY_CONFIG: ${{ secrets.DEPLOY_CONFIG }} # deploy.yml's job gets the environment's value
 
   deploy-prod:
     needs: [refs, build, deploy-dev]
@@ -76,6 +78,8 @@ jobs:
       environment: prod
       artifact-name: ${{ needs.build.outputs.artifact-name }}
       previous-ref: ${{ needs.refs.outputs.previous-tag }}
+    secrets:
+      DEPLOY_CONFIG: ${{ secrets.DEPLOY_CONFIG }} # deploy.yml's job gets the environment's value
 
   draft-release:
     needs: [refs, build, deploy-prod]
