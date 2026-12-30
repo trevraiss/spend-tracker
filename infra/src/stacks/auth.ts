@@ -68,7 +68,7 @@ export class AuthStack extends Stack {
       managedLoginVersion: ManagedLoginVersion.NEWER_MANAGED_LOGIN,
     });
 
-    // The first admin gets an invite email. Changing adminEmail later creates a new user; the old one stays.
+    // The first admin gets an invite email. Changing adminEmail later creates a new user and deletes the old one.
     const admin = new CfnUserPoolUser(this, 'FirstAdmin', {
       userPoolId: this.userPool.userPoolId,
       username: config.adminEmail,

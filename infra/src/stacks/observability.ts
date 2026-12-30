@@ -12,8 +12,7 @@ import { PolicyStatement, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import type { IKey } from 'aws-cdk-lib/aws-kms';
 import type { IFunction } from 'aws-cdk-lib/aws-lambda';
 import { BlockPublicAccess, Bucket, BucketEncryption, ObjectOwnership } from 'aws-cdk-lib/aws-s3';
-import { Topic } from 'aws-cdk-lib/aws-sns';
-import { EmailSubscription } from 'aws-cdk-lib/aws-sns-subscriptions';
+import { Subscription, SubscriptionProtocol, Topic } from 'aws-cdk-lib/aws-sns';
 import type { Construct } from 'constructs';
 import type { DeployConfig } from '../config.ts';
 import { suppress } from '../security.ts';
@@ -36,7 +35,8 @@ export class ObservabilityStack extends Stack {
       masterKey: props.logsKey,
       enforceSSL: true,
     });
-    alarms.addSubscription(new EmailSubscription(config.alarmEmail));
+    // Not topic.addSubscription(): it builds the logical ID from the address, and logical IDs reach the public log (G2).
+    new Subscription(this, 'AlarmEmail', { topic: alarms, protocol: SubscriptionProtocol.EMAIL, endpoint: config.alarmEmail });
     const notify = new SnsAction(alarms);
 
     const fiveMinutes = Duration.minutes(5);
@@ -67,9 +67,9 @@ export class ObservabilityStack extends Stack {
 
     // Budget emails go straight to alarmEmail, so the budget works even if the SNS topic is misconfigured.
     const subscribers = [{ subscriptionType: 'EMAIL', address: config.alarmEmail }];
+    // No budgetName: changing the address or limit replaces the budget, which fails if the name is fixed.
     new CfnBudget(this, 'MonthlyBudget', {
       budget: {
-        budgetName: `spend-tracker-${config.environment}`,
         budgetType: 'COST',
         timeUnit: 'MONTHLY',
         budgetLimit: { amount: config.monthlyBudgetUsd, unit: 'USD' },

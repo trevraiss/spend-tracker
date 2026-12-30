@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// AOT smoke test (solution design §9 CI step 2): starts the published API binary on loopback, outside Lambda, and
-// checks that the origin check, routing, JSON serialisation and authentication all survived trimming.
+// AOT smoke test (solution design §9 CI step 6): runs the published API binary the way Lambda does and checks that
+// loading, start-up, the origin check, routing, JSON serialisation and authentication all work.
 //
-//   node ci/src/smoke-api.ts <path-to-binary>
+//   node ci/src/smoke-api.ts --lambda-image <path-to-binary>   inside Lambda's own OS image (needs Docker on arm64)
+//   node ci/src/smoke-api.ts <path-to-binary>                  directly on this machine
 //
-// No database or AWS access is needed. The API gets the same settings as in Lambda (infra/test/security/iam.test.ts
-// keeps the two lists equal), with placeholder ARNs. A stand-in for Secrets Manager on loopback serves the origin
-// secret, so this also proves that the API can fetch it at start-up. Nothing called here runs a query.
+// The build uses --lambda-image: a binary can run on the build machine and still not load on Lambda, whose system
+// libraries are older. No AWS access is needed. This script stands in for the two AWS services the API calls:
+// the Lambda runtime API, which hands it requests, and Secrets Manager, which holds the origin secret. The API gets
+// the same settings as in Lambda (infra/test/security/iam.test.ts keeps the two lists equal), with placeholder ARNs.
+// Nothing called here runs a query.
 
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+/** Lambda's provided.al2023 arm64 image, tag al2023.2026.12.10.13-arm64. Bump by hand, at least 14 days after release. */
+export const lambdaImage =
+  'public.ecr.aws/lambda/provided@sha256:fc6d87637f53e3b0b35a8344e2c225a8f3fa2b0e1d9122a03c4b37f6f4a95473';
 
 export interface Check {
   readonly name: string;
@@ -43,85 +51,143 @@ export const lambdaEnvironment: Readonly<Record<string, string>> = {
   OriginVerify__SecretArn: originSecretArn,
 };
 
-/** Answers GetSecretValue for the origin secret's ARN, and refuses anything else. */
-async function startSecretsManager(secret: string): Promise<{ url: string; close: () => void }> {
-  const server = createServer((request, response) => {
-    let body = '';
-    request.on('data', (chunk: Buffer) => (body += chunk.toString('utf8')));
-    request.on('end', () => {
-      const ok =
-        request.headers['x-amz-target'] === 'secretsmanager.GetSecretValue' &&
-        (JSON.parse(body) as { SecretId?: unknown }).SecretId === originSecretArn;
-      response.writeHead(ok ? 200 : 400, { 'content-type': 'application/x-amz-json-1.1' });
-      response.end(JSON.stringify(ok ? { ARN: originSecretArn, SecretString: secret } : { __type: 'InvalidRequestException' }));
-    });
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+/** An API Gateway HTTP API request (payload format 2.0), as Lambda delivers it. */
+export function gatewayEvent(check: Check, secret: string): Record<string, unknown> {
   return {
-    url: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`,
-    close: () => {
-      server.close();
-      server.closeAllConnections();
+    version: '2.0',
+    routeKey: '$default',
+    rawPath: check.path,
+    rawQueryString: '',
+    headers: { host: 'smoke.test', ...(check.withOriginHeader ? { [originHeader]: secret } : {}) },
+    requestContext: {
+      accountId: '000000000000',
+      apiId: 'smoke',
+      domainName: 'smoke.test',
+      http: { method: 'GET', path: check.path, protocol: 'HTTP/1.1', sourceIp: '127.0.0.1', userAgent: 'smoke-test' },
+      requestId: 'smoke',
+      routeKey: '$default',
+      stage: '$default',
+      timeEpoch: 0,
     },
+    isBase64Encoded: false,
   };
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** True if the Lambda proxy response has the status and body the check expects. */
+export function passes(check: Check, response: unknown): boolean {
+  const { statusCode, body, isBase64Encoded } = response as { statusCode?: number; body?: string; isBase64Encoded?: boolean };
+  if (statusCode !== check.expectStatus) return false;
+  if (check.expectBody === undefined) return true;
+  const text = isBase64Encoded === true ? Buffer.from(body ?? '', 'base64').toString('utf8') : (body ?? '');
+  return text === JSON.stringify(check.expectBody);
+}
 
-async function main(binary: string | undefined): Promise<void> {
-  if (!binary) throw new Error('usage: smoke-api.ts <path-to-binary>');
+async function readBody(request: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+const json = (response: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
+  response.writeHead(status, { 'content-type': 'application/json', ...headers });
+  response.end(JSON.stringify(body));
+};
+
+const runtimeApi = '/2018-06-01/runtime';
+
+async function main(args: readonly string[]): Promise<void> {
+  const inImage = args[0] === '--lambda-image';
+  const binary = args[inImage ? 1 : 0];
+  if (!binary) throw new Error('usage: smoke-api.ts [--lambda-image] <path-to-binary>');
   const secret = randomBytes(32).toString('hex');
-  const port = 20000 + Math.floor(Math.random() * 20000);
-  const base = `http://127.0.0.1:${String(port)}`;
-  const secretsManager = await startSecretsManager(secret);
-  const env: NodeJS.ProcessEnv = {
+
+  let finish: (error?: Error) => void = () => undefined;
+  const finished = new Promise<void>((resolve, reject) => {
+    finish = (error) => (error ? reject(error) : resolve());
+  });
+  const failures: string[] = [];
+  let next = 0;
+
+  const handle = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+    const body = await readBody(request);
+    const url = request.url ?? '';
+    if (request.headers['x-amz-target'] === 'secretsmanager.GetSecretValue') {
+      const known = (JSON.parse(body) as { SecretId?: unknown }).SecretId === originSecretArn;
+      json(response, known ? 200 : 400, known ? { ARN: originSecretArn, SecretString: secret } : { __type: 'ResourceNotFoundException' });
+      return;
+    }
+    if (url === `${runtimeApi}/invocation/next`) {
+      const check = checks[next];
+      // After the last check, leave the request open, as Lambda does while a function is idle.
+      if (check === undefined) return;
+      json(response, 200, gatewayEvent(check, secret), {
+        'lambda-runtime-aws-request-id': String(next),
+        'lambda-runtime-deadline-ms': String(Date.now() + 15_000),
+        'lambda-runtime-invoked-function-arn': 'arn:aws:lambda:us-east-1:000000000000:function:smoke-test',
+      });
+      return;
+    }
+    json(response, 202, { status: 'OK' });
+    const check = checks[next];
+    if (check !== undefined && url === `${runtimeApi}/invocation/${String(next)}/response`) {
+      const answer = JSON.parse(body) as unknown;
+      const ok = passes(check, answer);
+      console.log(`${ok ? 'ok  ' : 'FAIL'} ${check.name} (${check.path} -> ${String((answer as { statusCode?: number }).statusCode)})`);
+      if (!ok) failures.push(check.name);
+      next += 1;
+      if (next === checks.length) finish(failures.length > 0 ? new Error(`smoke test failed: ${failures.join('; ')}`) : undefined);
+    } else if (url.endsWith('/error')) {
+      finish(new Error(`the API reported an error to Lambda: ${body}`));
+    }
+  };
+
+  const server = createServer((request, response) => {
+    handle(request, response).catch((error: unknown) => finish(error instanceof Error ? error : new Error(String(error))));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = `127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+
+  const env: Record<string, string> = {
     ...lambdaEnvironment,
-    PATH: process.env['PATH'],
-    SYSTEMROOT: process.env['SYSTEMROOT'],
-    ASPNETCORE_URLS: base,
-    ASPNETCORE_ENVIRONMENT: 'Production',
+    AWS_LAMBDA_FUNCTION_NAME: 'smoke-test',
+    AWS_LAMBDA_FUNCTION_VERSION: '$LATEST',
+    AWS_LAMBDA_FUNCTION_MEMORY_SIZE: '512',
+    AWS_LAMBDA_RUNTIME_API: address,
     AWS_REGION: 'us-east-1',
     AWS_ACCESS_KEY_ID: 'smoke-test',
     AWS_SECRET_ACCESS_KEY: 'smoke-test',
-    AWS_ENDPOINT_URL_SECRETS_MANAGER: secretsManager.url,
+    AWS_ENDPOINT_URL_SECRETS_MANAGER: `http://${address}`,
     AWS_EC2_METADATA_DISABLED: 'true',
   };
-  const child = spawn(binary, [], { env, stdio: ['ignore', 'inherit', 'inherit'] });
-  let exited = false;
-  child.on('exit', () => (exited = true));
-
-  const request = (path: string, withOriginHeader: boolean) =>
-    fetch(`${base}${path}`, { headers: withOriginHeader ? { [originHeader]: secret } : {} });
+  const container = `smoke-api-${randomBytes(6).toString('hex')}`;
+  const child = inImage
+    ? spawn(
+        'docker',
+        [
+          ...['run', '--rm', '--name', container, '--network', 'host', '--read-only', '--tmpfs', '/tmp'],
+          ...['--volume', `${resolvePath(binary)}:/var/task/bootstrap:ro`, '--entrypoint', '/var/task/bootstrap'],
+          ...Object.entries(env).flatMap(([name, value]) => ['--env', `${name}=${value}`]),
+          lambdaImage,
+        ],
+        { stdio: ['ignore', 'inherit', 'inherit'] },
+      )
+    : spawn(binary, [], { env: { ...env, SYSTEMROOT: process.env['SYSTEMROOT'] }, stdio: ['ignore', 'inherit', 'inherit'] });
+  child.on('error', finish);
+  child.on('exit', (code) => finish(new Error(`the API exited before answering every check (exit code ${String(code)})`)));
+  // Allows for pulling the image; the binary itself starts in well under a second.
+  const timer = setTimeout(() => finish(new Error('the API did not answer every check in time')), inImage ? 120_000 : 30_000);
 
   try {
-    const deadline = Date.now() + 30_000;
-    for (;;) {
-      if (exited) throw new Error('the API exited during start-up');
-      try {
-        if ((await request('/api/health', true)).ok) break;
-      } catch {
-        // Not listening yet.
-      }
-      if (Date.now() > deadline) throw new Error('the API did not answer /api/health within 30 seconds');
-      await sleep(250);
-    }
-
-    const failures: string[] = [];
-    for (const check of checks) {
-      const response = await request(check.path, check.withOriginHeader);
-      const ok =
-        response.status === check.expectStatus &&
-        (check.expectBody === undefined || JSON.stringify(await response.json()) === JSON.stringify(check.expectBody));
-      console.log(`${ok ? 'ok  ' : 'FAIL'} ${check.name} (${check.path} -> ${String(response.status)})`);
-      if (!ok) failures.push(check.name);
-    }
-    if (failures.length > 0) throw new Error(`smoke test failed: ${failures.join('; ')}`);
+    await finished;
   } finally {
+    clearTimeout(timer);
     child.kill();
-    secretsManager.close();
+    if (inImage) spawn('docker', ['rm', '--force', container], { stdio: 'ignore' }).on('error', () => undefined);
+    server.close();
+    server.closeAllConnections();
   }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  await main(process.argv[2]);
+  await main(process.argv.slice(2));
 }
