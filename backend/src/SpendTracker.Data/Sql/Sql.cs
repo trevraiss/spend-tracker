@@ -37,7 +37,7 @@ public sealed class Sql
     }
 
     /// <summary>
-    /// Raw SQL text with no parameters. Internal: only embedded migration scripts may use this,
+    /// Raw SQL text with no parameters. Internal: only the migrator may use this (embedded scripts, and login statements that take no parameters),
     /// and SecurityTests checks which assemblies can see it.
     /// </summary>
     internal static Sql Trusted(string text)

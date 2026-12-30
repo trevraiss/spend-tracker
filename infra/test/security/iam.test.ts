@@ -3,6 +3,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { lambdaEnvironment } from '../../../ci/src/smoke-api.ts';
+import { migratorEnvironment } from '../../../ci/src/smoke-migrator.ts';
 import { asArray, identityStatements, synth, type Json, type Synth } from './synth.ts';
 
 let s: Synth;
@@ -53,16 +54,32 @@ describe('SEC-9: least privilege', () => {
     }
   });
 
-  it('lets only the API role read the app database secret and the origin secret', () => {
+  it('lets only the API and migrator roles read secrets, and only the migrator the database admin secret', () => {
     const readers = identityStatements(s).filter(
       ({ statement }) => statement.Effect === 'Allow' && asArray(statement.Action).includes('secretsmanager:GetSecretValue'),
     );
-    expect(readers).toHaveLength(1);
-    expect(readers[0]?.where).toMatch(/^app\/ApiFunctionRole/);
-    const resources = JSON.stringify(readers[0]?.statement.Resource);
-    expect(resources).toContain('AppUser');
-    expect(resources).toContain('OriginVerify');
-    expect(resources).not.toContain('ClusterSecret');
+    expect(readers).toHaveLength(2);
+    const resourcesOf = (role: RegExp) => JSON.stringify(readers.find((r) => role.test(r.where))?.statement.Resource);
+    const api = resourcesOf(/^app\/ApiFunctionRole/);
+    expect(api).toContain('AppUser');
+    expect(api).toContain('OriginVerify');
+    expect(api).not.toContain('ClusterSecret');
+    const migrator = resourcesOf(/^migrations\/MigratorRole/);
+    expect(migrator).toContain('AppUser');
+    expect(migrator).toContain('ClusterSecret');
+    expect(migrator).not.toContain('OriginVerify');
+  });
+
+  it('lets the migrator only run statements on the one cluster and look users up in the one pool', () => {
+    const actions = identityStatements(s).filter((r) => r.where.startsWith('migrations/MigratorRole')).flatMap((r) => asArray(r.statement.Action));
+    expect(actions.sort()).toEqual([
+      'cognito-idp:AdminGetUser',
+      'kms:Decrypt',
+      'logs:CreateLogStream',
+      'logs:PutLogEvents',
+      'rds-data:ExecuteStatement',
+      'secretsmanager:GetSecretValue',
+    ]);
   });
 
   it('scopes the Data API to the one cluster, and KMS decrypt to Secrets Manager only', () => {
@@ -115,10 +132,13 @@ describe('SEC-9: least privilege', () => {
 });
 
 describe('SEC-2d: API Lambda invocation', () => {
-  it('gives the API exactly the settings the build smoke test starts it with', () => {
-    const [, fn] = s.resources('AWS::Lambda::Function').find(([where]) => where.startsWith('app/ApiFunction')) ?? [];
+  it.each([
+    ['API', 'app/ApiFunction', lambdaEnvironment],
+    ['migrator', 'migrations/Migrator', migratorEnvironment],
+  ])('gives the %s exactly the settings the build smoke test starts it with', (_name, prefix, tested) => {
+    const [, fn] = s.resources('AWS::Lambda::Function').find(([where]) => where.startsWith(prefix)) ?? [];
     const variables = ((fn?.['Properties'] as Json)['Environment'] as Json)['Variables'] as Json;
-    expect(Object.keys(variables).sort()).toEqual(Object.keys(lambdaEnvironment).sort());
+    expect(Object.keys(variables).sort()).toEqual(Object.keys(tested).sort());
   });
 
   it('can be invoked only by API Gateway, from this HTTP API', () => {

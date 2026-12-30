@@ -1,8 +1,25 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <IsAotCompatible>true</IsAotCompatible>
+    <OutputType>Exe</OutputType>
+    <!-- Published like SpendTracker.Api, for the same reasons: see the comments there. -->
+    <RuntimeIdentifiers>linux-arm64</RuntimeIdentifiers>
+    <PublishAot>true</PublishAot>
+    <PublishRuntimeIdentifier>linux-arm64</PublishRuntimeIdentifier>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    <StripSymbols>true</StripSymbols>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Amazon.Lambda.Core" />
+    <PackageReference Include="Amazon.Lambda.RuntimeSupport" />
+    <PackageReference Include="Amazon.Lambda.Serialization.SystemTextJson" />
+    <PackageReference Include="AWSSDK.CognitoIdentityProvider" />
+    <PackageReference Include="AWSSDK.SecretsManager" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\SpendTracker.Data\SpendTracker.Data.csproj" />
@@ -15,5 +32,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="SpendTracker.Data.Tests" />
+    <InternalsVisibleTo Include="SpendTracker.IntegrationTests" />
   </ItemGroup>
 </Project>

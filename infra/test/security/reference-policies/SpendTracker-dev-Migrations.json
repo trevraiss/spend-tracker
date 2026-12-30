@@ -1,0 +1,151 @@
+[
+  {
+    "id": "MigratorRole2DCBA10C/attachments",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "other"
+    },
+    "document": {
+      "ManagedPolicyArns": null,
+      "PermissionsBoundary": {
+        "Fn::Join": [
+          "",
+          [
+            "arn:aws:iam::",
+            {
+              "Ref": "AWS::AccountId"
+            },
+            ":policy/SpendTrackerBoundary"
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "id": "MigratorRole2DCBA10C/inline/migrator",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "identity"
+    },
+    "document": {
+      "Statement": [
+        {
+          "Action": [
+            "logs:CreateLogStream",
+            "logs:PutLogEvents"
+          ],
+          "Effect": "Allow",
+          "Resource": [
+            {
+              "Fn::GetAtt": [
+                "MigratorLogs7C03EE64",
+                "Arn"
+              ]
+            },
+            {
+              "Fn::Join": [
+                "",
+                [
+                  {
+                    "Fn::GetAtt": [
+                      "MigratorLogs7C03EE64",
+                      "Arn"
+                    ]
+                  },
+                  ":log-stream:*"
+                ]
+              ]
+            }
+          ],
+          "Sid": "Logs"
+        },
+        {
+          "Action": "rds-data:ExecuteStatement",
+          "Effect": "Allow",
+          "Resource": {
+            "Fn::Join": [
+              "",
+              [
+                "arn:aws:rds:ap-southeast-2:",
+                {
+                  "Ref": "AWS::AccountId"
+                },
+                ":cluster:",
+                {
+                  "Fn::ImportValue": "SpendTracker-dev-Data:ExportsOutputRefClusterEB0386A796A0E3FE"
+                }
+              ]
+            ]
+          },
+          "Sid": "DataApi"
+        },
+        {
+          "Action": "secretsmanager:GetSecretValue",
+          "Effect": "Allow",
+          "Resource": [
+            {
+              "Fn::ImportValue": "SpendTracker-dev-Data:ExportsOutputRefAppUser56EEC556034B075E"
+            },
+            {
+              "Fn::ImportValue": "SpendTracker-dev-Data:ExportsOutputRefClusterSecretAttachment769E62587134F379"
+            }
+          ],
+          "Sid": "Secrets"
+        },
+        {
+          "Action": "kms:Decrypt",
+          "Condition": {
+            "StringEquals": {
+              "kms:ViaService": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "secretsmanager.",
+                    {
+                      "Ref": "AWS::Region"
+                    },
+                    ".amazonaws.com"
+                  ]
+                ]
+              }
+            }
+          },
+          "Effect": "Allow",
+          "Resource": {
+            "Fn::ImportValue": "SpendTracker-dev-Keys:ExportsOutputFnGetAttDataKey17AFBB84ArnCE2A1BC6"
+          },
+          "Sid": "DecryptSecretsOnly"
+        },
+        {
+          "Action": "cognito-idp:AdminGetUser",
+          "Effect": "Allow",
+          "Resource": {
+            "Fn::ImportValue": "SpendTracker-dev-Auth:ExportsOutputFnGetAttUsers0A0EEA89Arn6658B146"
+          },
+          "Sid": "FindFirstAdmin"
+        }
+      ],
+      "Version": "2012-10-17"
+    }
+  },
+  {
+    "id": "MigratorRole2DCBA10C/trust",
+    "resourceType": "AWS::IAM::Role",
+    "policyType": {
+      "kind": "resource",
+      "validateAs": "AWS::IAM::AssumeRolePolicyDocument"
+    },
+    "document": {
+      "Statement": [
+        {
+          "Action": "sts:AssumeRole",
+          "Effect": "Allow",
+          "Principal": {
+            "Service": "lambda.amazonaws.com"
+          }
+        }
+      ],
+      "Version": "2012-10-17"
+    }
+  }
+]

@@ -10,8 +10,10 @@ import { prodConfig, synth, type Json } from './synth.ts';
 
 function fakeArtifacts(frontends: string[] = ['react', 'angular']): string {
   const dir = mkdtempSync(join(tmpdir(), 'spend-tracker-artifacts-'));
-  mkdirSync(join(dir, 'api'));
-  writeFileSync(join(dir, 'api', 'bootstrap'), 'binary', { mode: 0o755 });
+  for (const name of ['api', 'migrator']) {
+    mkdirSync(join(dir, name));
+    writeFileSync(join(dir, name, 'bootstrap'), 'binary', { mode: 0o755 });
+  }
   for (const f of frontends) {
     mkdirSync(join(dir, 'web', f), { recursive: true });
     writeFileSync(join(dir, 'web', f, 'index.html'), '<!doctype html>');
@@ -44,9 +46,9 @@ describe('deploy origin', () => {
     expect(() => resolveArtifacts('secret', ['react', 'angular'], ci(fakeArtifacts(['react'])))).toThrow(/angular/);
   });
 
-  it.skipIf(process.platform === 'win32')('fails in CI when the API binary lost its execute bit', () => {
+  it.skipIf(process.platform === 'win32').each(['api', 'migrator'])('fails in CI when the %s binary lost its execute bit', (name) => {
     const dir = fakeArtifacts();
-    chmodSync(join(dir, 'api', 'bootstrap'), 0o644);
+    chmodSync(join(dir, name, 'bootstrap'), 0o644);
     expect(() => resolveArtifacts('secret', ['react'], ci(dir))).toThrow(/not executable/);
   });
 });

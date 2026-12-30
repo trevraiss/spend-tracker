@@ -7,6 +7,7 @@
 //   Network (stateful)   VPC with isolated subnets only
 //   Data (stateful)      Aurora Serverless v2, Data API, database secrets
 //   Auth (stateful)      Cognito user pool, groups, managed login domain, first admin
+//   Migrations           migrator Lambda: schema, the API's database login, the first admin's row
 //   App                  API Lambda, HTTP API, app client, web bucket, CloudFront
 //   Observability        alarms, budget, CloudTrail
 
@@ -20,6 +21,7 @@ import { AppStack } from './stacks/app.ts';
 import { AuthStack } from './stacks/auth.ts';
 import { DataStack } from './stacks/data.ts';
 import { KeysStack } from './stacks/keys.ts';
+import { MigrationsStack } from './stacks/migrations.ts';
 import { NetworkStack } from './stacks/network.ts';
 import { ObservabilityStack } from './stacks/observability.ts';
 
@@ -32,6 +34,7 @@ export interface SpendTrackerApp {
     readonly network: NetworkStack;
     readonly data: DataStack;
     readonly auth: AuthStack;
+    readonly migrations: MigrationsStack;
     readonly app: AppStack;
     readonly observability: ObservabilityStack;
   };
@@ -76,6 +79,18 @@ export function buildApp(options: BuildOptions = {}): SpendTrackerApp {
     logsKey: keys.logsKey,
   });
   const auth = new AuthStack(app, `${prefix}-Auth`, { ...common, config });
+  const migrations = new MigrationsStack(app, `${prefix}-Migrations`, {
+    ...common,
+    config,
+    artifacts,
+    dataKey: keys.dataKey,
+    logsKey: keys.logsKey,
+    cluster: data.cluster,
+    appSecret: data.appSecret,
+    userPool: auth.userPool,
+  });
+  // The setup looks the first admin up, so all of Auth must exist, not just the pool it refers to.
+  migrations.addStackDependency(auth);
   const appStack = new AppStack(app, `${prefix}-App`, {
     ...common,
     config,
@@ -87,6 +102,8 @@ export function buildApp(options: BuildOptions = {}): SpendTrackerApp {
     userPool: auth.userPool,
     userPoolDomain: auth.domain,
   });
+  // New API code must never meet an old schema.
+  appStack.addStackDependency(migrations);
   const observability = new ObservabilityStack(app, `${prefix}-Observability`, {
     ...common,
     config,
@@ -95,7 +112,7 @@ export function buildApp(options: BuildOptions = {}): SpendTrackerApp {
     httpApi: appStack.httpApi,
   });
 
-  const stacks = { keys, network, data, auth, app: appStack, observability };
+  const stacks = { keys, network, data, auth, migrations, app: appStack, observability };
   for (const stack of Object.values(stacks) as Stack[]) {
     addDeployGuard(stack, artifacts.origin);
     applyPermissionsBoundary(stack);
