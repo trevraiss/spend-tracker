@@ -51,6 +51,16 @@ describe('resolving intrinsics for Access Analyzer', () => {
     expect(resolve(input as never, ctx(template))).toEqual(output);
   });
 
+  it('resolves an import through the stack that exports it', () => {
+    const templates = {
+      Keys: { Resources: { Key: { Type: 'AWS::KMS::Key' } }, Outputs: { Out: { Value: { 'Fn::GetAtt': ['Key', 'Arn'] }, Export: { Name: 'Keys:Arn' } } } },
+      Data: { Resources: { Login: { Type: 'AWS::SecretsManager::Secret' } }, Outputs: { Out: { Value: { Ref: 'Login' }, Export: { Name: 'Data:Login' } } } },
+    };
+    const at = (name: string) => resolve({ 'Fn::ImportValue': name }, { ...ctx(), templates });
+    expect(at('Keys:Arn')).toBe('arn:aws:kms:ap-southeast-2:111122223333:key/placeholder-key');
+    expect(at('Data:Login')).toBe('arn:aws:secretsmanager:ap-southeast-2:111122223333:secret:placeholder-login');
+  });
+
   it('leaves no intrinsic in any policy of the real stacks', () => {
     const s = synthOnce();
     let checked = 0;
@@ -95,6 +105,17 @@ describe('the Access Analyzer step', () => {
     }
   });
 
+  it('sends only "*" or a valid ARN as each Resource, since Access Analyzer rejects anything else', () => {
+    const { calls, analyze } = recording();
+    validateTemplates(templates(), 'ap-southeast-2', analyze);
+    const resources = calls
+      .filter((c) => c.operation === 'validate-policy')
+      .flatMap((c) => asArray((JSON.parse(c.args['policy-document']!) as { Statement: unknown }).Statement))
+      .flatMap((statement) => asArray((statement as { Resource?: unknown }).Resource));
+    expect(resources.length).toBeGreaterThan(10);
+    for (const r of resources) expect(r).toMatch(/^(\*|arn:aws:[a-z0-9-]+:[a-z0-9-]*:(\d{12})?:.+)$/);
+  });
+
   it('blocks on errors, security warnings and forbidden grants, and only reports plain warnings', () => {
     const { analyze } = recording({
       'validate-policy': { findings: [{ findingType: 'SECURITY_WARNING', issueCode: 'PASS_ROLE_WITH_STAR_IN_RESOURCE', findingDetails: 'x' }, { findingType: 'WARNING', issueCode: 'W', findingDetails: 'y' }, { findingType: 'SUGGESTION', issueCode: 'S', findingDetails: 'z' }] },
@@ -118,6 +139,14 @@ describe('the Access Analyzer step', () => {
     expect(findings.map((f) => [f.where, f.blocking])).toEqual([['S/Role/inline/api', false], ['S/Other/inline/x', false]]);
     expect(summarise(findings, 'v0.1.0')).toMatchObject({ ok: true });
     expect(compareSnapshots(previous, previous, analyze)).toEqual([]);
+  });
+
+  it('reports a policy it cannot compare instead of failing the deploy', () => {
+    const snapshot = (action: string) => ({ 'S.json': JSON.stringify([{ id: 'P', resourceType: 'AWS::IAM::Policy', policyType: { kind: 'identity' }, document: { Statement: [{ Effect: 'Allow', Action: action, Resource: { Ref: 'Gone' } }] } }]) });
+    const findings = compareSnapshots(snapshot('s3:GetObject'), snapshot('s3:PutObject'), () => {
+      throw new Error('ValidationException');
+    });
+    expect(findings).toMatchObject([{ where: 'S/P', blocking: false }]);
   });
 
   it('can compare the committed reference policies', () => {
