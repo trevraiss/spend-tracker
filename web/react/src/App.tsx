@@ -4,7 +4,10 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { createBrowserRouter, Outlet, RouterProvider } from 'react-router';
 import { Footer } from './components/Footer';
+import { NavBar } from './components/NavBar';
 import { RequireAuth } from './components/RequireAuth';
+import { AccountFormPage } from './pages/AccountFormPage';
+import { AccountsPage } from './pages/AccountsPage';
 import { AuthCallbackPage } from './pages/AuthCallbackPage';
 import { HomePage } from './pages/HomePage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -14,6 +17,7 @@ import { ServicesContext, type AppServices } from './services';
 function Layout() {
   return (
     <div className="layout">
+      <NavBar />
       <main className="content">
         <Outlet />
       </main>
@@ -30,7 +34,12 @@ export const routes = [
       { path: '/auth/callback', element: <AuthCallbackPage /> },
       {
         element: <RequireAuth />,
-        children: [{ index: true, element: <HomePage /> }],
+        children: [
+          { index: true, element: <HomePage /> },
+          { path: '/accounts', element: <AccountsPage /> },
+          { path: '/accounts/new', element: <AccountFormPage /> },
+          { path: '/accounts/:id/edit', element: <AccountFormPage /> },
+        ],
       },
       { path: '*', element: <NotFoundPage /> },
     ],

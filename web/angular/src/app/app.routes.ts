@@ -2,6 +2,8 @@
 
 import type { Routes } from '@angular/router';
 import { authGuard } from './core/auth.guard';
+import { AccountFormPage } from './pages/account-form-page';
+import { AccountsPage } from './pages/accounts-page';
 import { AuthCallbackPage } from './pages/auth-callback-page';
 import { HomePage } from './pages/home-page';
 import { NotFoundPage } from './pages/not-found-page';
@@ -11,5 +13,8 @@ export const routes: Routes = [
   { path: 'signin', component: SignInPage },
   { path: 'auth/callback', component: AuthCallbackPage },
   { path: '', component: HomePage, canActivate: [authGuard], pathMatch: 'full' },
+  { path: 'accounts', component: AccountsPage, canActivate: [authGuard] },
+  { path: 'accounts/new', component: AccountFormPage, canActivate: [authGuard] },
+  { path: 'accounts/:id/edit', component: AccountFormPage, canActivate: [authGuard] },
   { path: '**', component: NotFoundPage },
 ];
