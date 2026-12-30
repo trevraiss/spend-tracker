@@ -102,7 +102,7 @@ flowchart LR
 - `auth`: a small wrapper around `oidc-client-ts` (authorization code + PKCE, tokens in memory, silent refresh). The React app uses it through a hook and the Angular app through an injectable service, so both behave the same.
 - `domain`: framework-free TypeScript for formatting money and currency, date handling, category-tree helpers and confidence labels.
 - `design-tokens`: CSS custom properties (colours, spacing, type), so both apps look the same.
-- `e2e`: one Playwright suite, run against each app through a `FRONTEND=react|angular` base path. **A feature isn't done until it passes in both.**
+- `e2e`: one Playwright suite, with a project for each app (`--project=react` or `--project=angular`). **A feature isn't done until it passes in both.**
 
 **Built separately for each app:** routing, state, components, forms and charts. Each uses the normal approach for its framework: TanStack Query in React; signals and the `HttpClient` adapter around the shared client in Angular.
 
@@ -113,7 +113,7 @@ flowchart LR
 - The Cognito app client registers callback and sign-out URLs for each deployed app.
 - **Runtime config, not build-time config.** The bundles contain no environment-specific values, such as the API URL, Cognito IDs or region. Each app fetches `/config.json` on start-up, and the deploy job writes that file. As a result, **one bundle runs unchanged in dev and prod**, and the public build artifacts contain no deployment details (§9.2, G2). The commit SHA and source URL are the only values baked in at build time.
 
-**CSP difference:** the React app's CSP is `default-src 'self'` with no inline scripts or styles. Angular adds component styles inline at runtime, so its CSP permits `style-src 'self' 'unsafe-inline'`, which is a low-risk allowance; its scripts stay `'self'` only, with Angular's `autoCsp` hashing any inline bootstrap script. Each path prefix gets its own CloudFront response-headers policy.
+**CSP difference:** the React app's CSP is `default-src 'self'` with no inline scripts or styles. Angular adds component styles inline at runtime, so its CSP permits `style-src 'self' 'unsafe-inline'`, which is a low-risk allowance; its scripts stay `'self'` only. Angular's `autoCsp` is off, because it starts the app from an inline script that this policy blocks. Each path prefix gets its own CloudFront response-headers policy.
 
 **Cost of two frontends:** about +US$0.01/month in hosting, but roughly **1.6–1.8× the UI build and maintenance effort**. Shared contract, auth, domain logic and e2e tests keep that down.
 
@@ -415,6 +415,7 @@ spend-tracker/
 │     ├─ SpendTracker.Data.Tests/         Sql row mapping, migration loading and runner rules
 │     ├─ SpendTracker.IntegrationTests/   Testcontainers MySQL, WebApplicationFactory
 │     ├─ SpendTracker.SecurityTests/      route inventory, role matrix, injection, AI output, ReDoS, grants
+│     ├─ SpendTracker.E2eHost/            the API with in-memory stores, for the browser suite (web/e2e)
 │     ├─ SpendTracker.AnalyzerCanary/     must FAIL to compile (proves banned-API analyzer is active)
 │     └─ SpendTracker.Fuzz/               SharpFuzz harnesses + seed corpus (CSV parser, AI response parser)
 ├─ web/
@@ -620,7 +621,7 @@ The architecture, workflows, attestations (in Sigstore's public transparency log
 - **C# integration tests:** repositories and API endpoints against MySQL 8 in Testcontainers, through `MySqlConnectorSqlExecutor` and `WebApplicationFactory`. A small contract suite runs the same repository tests against a dev Aurora cluster through the Data API, to catch differences between the two executors.
 - **Native AOT smoke test:** the published AOT binaries start inside Lambda's own OS image and answer Lambda requests for `/api/health`, which catches trimming, reflection and system library problems that JIT tests miss.
 - **Frontend unit tests:** Vitest + Testing Library for React, and Angular's standard test runner for Angular. The shared `web/shared` packages are tested once.
-- **End-to-end (Playwright):** one suite, run against **both** frontends on a dev stack: sign in → import → review → commit → report. This is how we know the two apps match.
+- **End-to-end (Playwright):** one suite, run against **both** frontends: sign in → accounts → import → review → commit → report. This is how we know the two apps match. On every PR it runs both production builds under the deployed routing code and CSP, with the real API, in-memory stores and a pretend Cognito (`web/e2e`), so it needs no AWS access. Running it against the dev stack as well, with real Cognito users, isn't built yet.
 - **Security tests:** see §10.1.
 
 ### 10.1 Security testing
@@ -730,11 +731,11 @@ Every threat in §7.1 has a **design control** and at least one **automated test
 - *Tests:*
   - (a) CDK assertions on the header policies. (PR)
   - (b) Deployed HTTP checks of the headers on `/react/`, `/angular/`, `/api/health` and a 404 path (CSP, HSTS with `includeSubDomains`, `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors 'none'`). `http://` redirects to `https://`. TLS 1.0 and 1.1 handshakes are refused. (Dev)
-  - (c) Throughout the full Playwright suite for **both** apps, any `securitypolicyviolation` event or CSP console error fails the run. This catches an Angular build that needs more inline allowances than intended. (Dev)
+  - (c) Throughout the full Playwright suite for **both** apps, any `securitypolicyviolation` event or CSP console error fails the run. This catches an Angular build that needs more inline allowances than intended. (PR)
 
 **SEC-12: Token exposure.**
 - *Control:* tokens kept in memory, revoked on sign-out, idle timeout (§3.1).
-- *Tests (Dev, both apps, Playwright):*
+- *Tests (both apps, Playwright; (a) and (c) on every PR, (b) needs the dev stack):*
   - (a) After sign-in and after navigating, no token-like values are in `localStorage`, `sessionStorage`, cookies or IndexedDB.
   - (b) After sign-out, the old refresh token gets `invalid_grant` when sent straight to the Cognito token endpoint.
   - (c) With a mocked clock, the idle timeout signs the user out.

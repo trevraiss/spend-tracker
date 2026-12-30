@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Content Security Policy for each app and for the API (solution design §3.1, SEC-11).
 // React allows no inline scripts or styles. Angular adds component styles inline at runtime, so its style-src
-// also allows 'unsafe-inline'; its scripts stay 'self' (autoCsp hashes the bootstrap script into index.html).
+// also allows 'unsafe-inline'; its scripts stay 'self'. That needs autoCsp off in angular.json: it loads the app from an
+// inline script, which this policy blocks. The browser suite (web/e2e) runs both apps under these policies.
 
 import type { Frontend } from '../config.ts';
 

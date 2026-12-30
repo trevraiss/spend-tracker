@@ -20,7 +20,7 @@ The maintainer wants the same product built in both React and Angular. Either ap
   - `design-tokens`: CSS custom properties.
 - **Each app does its own** routing, state and components: TanStack Query and React Router in React; signals, `resource()` and the Angular Router in Angular.
 - **One bundle per app runs in every environment.** Config comes from `config.json` at runtime. Dev servers serve it from the gitignored `web/dev-config/`, and it's never in a build.
-- **Same security rules for both:** the CSP allows no inline scripts (Angular uses `autoCsp`, with inline styles permitted for its component styles). ESLint XSS-sink bans are checked by a canary. Every page shows the AGPL source link.
+- **Same security rules for both:** the CSP allows no inline scripts (Angular's `autoCsp` is off, because it adds one; inline styles are permitted for its component styles). ESLint XSS-sink bans are checked by a canary. Every page shows the AGPL source link.
 - TypeScript is pinned to 6.0.x for the whole workspace, because Angular 22 requires it.
 
 ## Alternatives considered

@@ -16,6 +16,7 @@
     "web/shared/*",
     "web/react",
     "web/angular",
+    "web/e2e",
     "infra",
     "ci"
   ],
@@ -24,6 +25,7 @@
     "build": "npm run build:shared && npm run build --workspace web/react --workspace web/angular",
     "start:react": "npm run build:shared && npm run start --workspace web/react",
     "start:angular": "npm run build:shared && npm run start --workspace web/angular",
+    "e2e": "npm run build && npm run e2e --workspace web/e2e",
     "lint": "eslint . && node scripts/lint-canary.mjs && node scripts/check-spdx.mjs",
     "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
     "test": "npm run build:shared && npm run test --workspaces --if-present"

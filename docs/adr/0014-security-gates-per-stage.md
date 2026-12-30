@@ -57,7 +57,7 @@ The design lists many security checks (§10.1). Each must run somewhere: on ever
 - Snapshot updates on harmless policy changes and on CDK upgrades.
 - The access comparison uses the previous release tag (or previous `main` commit). If a deploy failed in between, it compares with something that was never deployed.
 
-**Not built yet** (later milestones; tracked in §10.1): Dev-stage deployed security tests, Playwright and ZAP scans; the Playwright trace redaction test (SEC-18c) and the post-deploy log scan (SEC-18d); the deploy-alarm delivery check (SEC-21), which needs a test SQS subscription in the setup template; the nightly workflow (fuzzing, full ZAP, Bedrock evaluation, weekly settings drift report, macOS run); the release PITR restore drill; and the deployers' check that a tag matches an upstream release.
+**Not built yet** (later milestones; tracked in §10.1): Dev-stage deployed security tests, the Playwright suite against the dev stack (it runs on PRs with a pretend Cognito) and ZAP scans; the Playwright trace redaction test (SEC-18c) and the post-deploy log scan (SEC-18d); the deploy-alarm delivery check (SEC-21), which needs a test SQS subscription in the setup template; the nightly workflow (fuzzing, full ZAP, Bedrock evaluation, weekly settings drift report, macOS run); the release PITR restore drill; and the deployers' check that a tag matches an upstream release.
 
 ## Revisit when
 
