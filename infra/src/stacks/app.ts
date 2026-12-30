@@ -137,7 +137,8 @@ export class AppStack extends Stack {
       handler: 'bootstrap',
       code: Code.fromAsset(props.artifacts.apiDir),
       memorySize: 512,
-      timeout: Duration.seconds(15),
+      // Long enough for a paused database to wake (DataApiOptions.ResumeTimeout); API Gateway stops waiting at 30 s.
+      timeout: Duration.seconds(29),
       role: apiRole,
       logGroup: apiLogs,
       environment: {

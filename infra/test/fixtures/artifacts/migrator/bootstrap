@@ -1,0 +1,1 @@
+Placeholder for the Native AOT migrator binary. Only CI builds the real one; templates using this are not deployable.

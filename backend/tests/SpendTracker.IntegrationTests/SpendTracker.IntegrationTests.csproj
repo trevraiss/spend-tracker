@@ -1,0 +1,19 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Tests against a real MySQL server in a container. Skipped where no Linux container runtime is available. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Testcontainers.MySql" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SpendTracker.Data\SpendTracker.Data.csproj" />
+    <ProjectReference Include="..\..\src\SpendTracker.Migrator\SpendTracker.Migrator.csproj" />
+  </ItemGroup>
+</Project>

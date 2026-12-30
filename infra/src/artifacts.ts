@@ -19,6 +19,8 @@ export interface Artifacts {
   readonly origin: DeployOrigin;
   /** Directory holding the API's Native AOT `bootstrap` binary. */
   readonly apiDir: string;
+  /** Directory holding the database migrator's Native AOT `bootstrap` binary. */
+  readonly migratorDir: string;
   /** Built web app for each frontend (contains index.html). */
   readonly webDir: (frontend: Frontend) => string;
 }
@@ -45,17 +47,19 @@ export function resolveArtifacts(
   const artifacts: Artifacts = {
     origin,
     apiDir: join(root, 'api'),
+    migratorDir: join(root, 'migrator'),
     webDir: (frontend) => join(root, 'web', frontend),
   };
-  const required = [join(artifacts.apiDir, 'bootstrap'), ...frontends.map((f) => join(artifacts.webDir(f), 'index.html'))];
+  const binaries = [join(artifacts.apiDir, 'bootstrap'), join(artifacts.migratorDir, 'bootstrap')];
+  const required = [...binaries, ...frontends.map((f) => join(artifacts.webDir(f), 'index.html'))];
   const missing = required.filter((path) => !existsSync(path));
   if (origin === 'ci' && missing.length > 0) {
     throw new Error(`Attested artifacts are incomplete; missing: ${missing.join(', ')}`);
   }
   // Lambda can't start a bootstrap that isn't executable, and CDK zips it with the mode it has here.
   // Windows has no execute bit; CI deploys only from Linux.
-  if (origin === 'ci' && process.platform !== 'win32' && (statSync(join(artifacts.apiDir, 'bootstrap')).mode & 0o111) === 0) {
-    throw new Error('Attested api/bootstrap is not executable, so Lambda could not start it');
+  for (const binary of origin === 'ci' && process.platform !== 'win32' ? binaries : []) {
+    if ((statSync(binary).mode & 0o111) === 0) throw new Error(`Attested ${binary} is not executable, so Lambda could not start it`);
   }
   return artifacts;
 }

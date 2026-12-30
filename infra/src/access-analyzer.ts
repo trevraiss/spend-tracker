@@ -91,6 +91,7 @@ function arnFor(ctx: ResolveContext, logicalId: string): string {
     case 'AWS::RDS::DBCluster':
       return `arn:aws:rds:${r}:${a}:cluster:${name}`;
     case 'AWS::SecretsManager::Secret':
+    case 'AWS::SecretsManager::SecretTargetAttachment':
       return `arn:aws:secretsmanager:${r}:${a}:secret:${name}`;
     case 'AWS::SNS::Topic':
       return `arn:aws:sns:${r}:${a}:${name}`;
@@ -104,6 +105,14 @@ function arnFor(ctx: ResolveContext, logicalId: string): string {
       return `arn:aws:${service.toLowerCase()}:${r}:${a}:${kind.toLowerCase()}/${name}`;
   }
 }
+
+/** Types whose `Ref` is an ARN. For a secret's target attachment it's the ARN of the secret. */
+const refIsArn = new Set([
+  'AWS::IAM::ManagedPolicy',
+  'AWS::SNS::Topic',
+  'AWS::SecretsManager::Secret',
+  'AWS::SecretsManager::SecretTargetAttachment',
+]);
 
 /** What `Ref` returns: an ARN for the types where CloudFormation returns one, otherwise a name or ID. */
 function ref(ctx: ResolveContext, name: string): Json | undefined {
@@ -124,7 +133,7 @@ function ref(ctx: ResolveContext, name: string): Json | undefined {
   const param = ctx.template.Parameters?.[name];
   if (param) return param.Default ?? placeholder(name);
   const type = ctx.template.Resources?.[name]?.Type;
-  if (type && ['AWS::IAM::ManagedPolicy', 'AWS::SNS::Topic', 'AWS::SecretsManager::Secret'].includes(type)) return arnFor(ctx, name);
+  if (type && refIsArn.has(type)) return arnFor(ctx, name);
   return placeholder(name);
 }
 

@@ -4,6 +4,7 @@
 // SecurityTests fails if RS0030 is suppressed anywhere else (SEC-3).
 #pragma warning disable RS0030
 
+using System.Diagnostics;
 using System.Globalization;
 using Amazon.RDSDataService;
 using Amazon.RDSDataService.Model;
@@ -11,7 +12,11 @@ using Amazon.RDSDataService.Model;
 namespace SpendTracker.Data;
 
 /// <summary>Where the Data API should send statements.</summary>
-public sealed record DataApiOptions(string ResourceArn, string SecretArn, string Database);
+public sealed record DataApiOptions(string ResourceArn, string SecretArn, string Database)
+{
+    /// <summary>How long to keep retrying while an auto-paused cluster wakes. The API's Lambda must outlive this.</summary>
+    public TimeSpan ResumeTimeout { get; init; } = TimeSpan.FromSeconds(24);
+}
 
 /// <summary>Runs statements through the RDS Data API (production). Every value is sent as a typed parameter.</summary>
 public sealed class DataApiSqlExecutor(IAmazonRDSDataService client, DataApiOptions options) : ISqlExecutor
@@ -48,7 +53,9 @@ public sealed class DataApiSqlExecutor(IAmazonRDSDataService client, DataApiOpti
         return rows;
     }
 
-    private Task<ExecuteStatementResponse> SendAsync(Sql sql, bool includeMetadata, CancellationToken cancellationToken)
+    private static readonly TimeSpan ResumePollInterval = TimeSpan.FromSeconds(1);
+
+    private async Task<ExecuteStatementResponse> SendAsync(Sql sql, bool includeMetadata, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(sql);
         var parameters = new List<SqlParameter>(sql.Parameters.Count);
@@ -67,8 +74,19 @@ public sealed class DataApiSqlExecutor(IAmazonRDSDataService client, DataApiOpti
             IncludeResultMetadata = includeMetadata,
         };
 
-        // TODO(spike S1): retry DatabaseResumingException while an auto-paused cluster resumes.
-        return client.ExecuteStatementAsync(request, cancellationToken);
+        var started = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            try
+            {
+                return await client.ExecuteStatementAsync(request, cancellationToken).ConfigureAwait(false);
+            }
+            catch (DatabaseResumingException) when (Stopwatch.GetElapsedTime(started) < options.ResumeTimeout)
+            {
+                // The statement didn't run, so sending it again is safe.
+                await Task.Delay(ResumePollInterval, cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
     private static string ParameterName(int index) => "p" + index.ToString(CultureInfo.InvariantCulture);

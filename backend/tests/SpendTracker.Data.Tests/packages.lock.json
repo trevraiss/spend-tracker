@@ -72,6 +72,11 @@
         "resolved": "5.0.0",
         "contentHash": "dDoKi0PnDz31yAyETfRntsLArTlVAVzUzCIvvEDsDsucrl33Dl8pIJG06ePTJTI3tGpeyHS9Cq7Foc/s4EeKcg=="
       },
+      "SnapshotRestore.Registry": {
+        "type": "Transitive",
+        "resolved": "1.0.2",
+        "contentHash": "clcAZGAb8sbtIuynOPiZkpHLdSb3RGxHJjSPyecgRh55fFY0KynqA7GEtrVL/sAUgO9jvC0IMhPXBRcJuFWrAA=="
+      },
       "System.IO.Hashing": {
         "type": "Transitive",
         "resolved": "11.0.0",
@@ -160,7 +165,46 @@
       "spendtracker.migrator": {
         "type": "Project",
         "dependencies": {
+          "AWSSDK.CognitoIdentityProvider": "[4.1.4.4, )",
+          "AWSSDK.SecretsManager": "[4.1.1.6, )",
+          "Amazon.Lambda.Core": "[3.4.0, )",
+          "Amazon.Lambda.RuntimeSupport": "[2.3.3, )",
+          "Amazon.Lambda.Serialization.SystemTextJson": "[3.0.1, )",
           "SpendTracker.Data": "[1.0.0, )"
+        }
+      },
+      "Amazon.Lambda.Core": {
+        "type": "CentralTransitive",
+        "requested": "[3.4.0, )",
+        "resolved": "3.4.0",
+        "contentHash": "6fJGF73aKUBgENi1UIdS93LuYeEHUCHZEJh0QBAlCavUV5XQzA5kWqawAYAKNz4AAyIrLQeUg2bmD9T/g6mXVg=="
+      },
+      "Amazon.Lambda.RuntimeSupport": {
+        "type": "CentralTransitive",
+        "requested": "[2.3.3, )",
+        "resolved": "2.3.3",
+        "contentHash": "vuDEKgypN7exMtXSHAuO5klxcnMOUjk7OnN4QsNJas4X92bgBtYFvFmdlrDR1IlqpHo1S994kAPvdOblf9yLQQ==",
+        "dependencies": {
+          "Amazon.Lambda.Core": "3.4.0",
+          "SnapshotRestore.Registry": "1.0.2"
+        }
+      },
+      "Amazon.Lambda.Serialization.SystemTextJson": {
+        "type": "CentralTransitive",
+        "requested": "[3.0.1, )",
+        "resolved": "3.0.1",
+        "contentHash": "QsHygaMyxQdgh5NPs5GGyBjK6mqQr5nv8rpqlrWC5+e1k7sVx+2xwDHv493S5IMw461S/PyHfjkUDjIQU5ArSA==",
+        "dependencies": {
+          "Amazon.Lambda.Core": "3.3.0"
+        }
+      },
+      "AWSSDK.CognitoIdentityProvider": {
+        "type": "CentralTransitive",
+        "requested": "[4.1.4.4, )",
+        "resolved": "4.1.4.4",
+        "contentHash": "Js4KfymdvsZT8HQPdWmItCjOv0NyUQod0sha21uG+96vvTq2YBT4NBQTLC5lEJ8e4YAeFPeye7Ejn9hhBLEMyg==",
+        "dependencies": {
+          "AWSSDK.Core": "[4.1.3.1, 5.0.0)"
         }
       },
       "AWSSDK.Core": {
@@ -178,6 +222,15 @@
         "requested": "[4.1.0.6, )",
         "resolved": "4.1.0.6",
         "contentHash": "vGZXq4nhjX3F9QNXYZSoE/SHgtsqdDCU45FGDtf0mHRNhiEwRDou1p0V/URExzRQjYd6S2R5XWm5wxlhv/wQ6Q==",
+        "dependencies": {
+          "AWSSDK.Core": "[4.1.3.1, 5.0.0)"
+        }
+      },
+      "AWSSDK.SecretsManager": {
+        "type": "CentralTransitive",
+        "requested": "[4.1.1.6, )",
+        "resolved": "4.1.1.6",
+        "contentHash": "VdCUIwx2pQhrNkAkLBHunFLgjpsLS+4g6TRVhr+noHRAzmkFXF5aszO1goxfhjWLh5JW7RkOjjrw0mM86OxYCg==",
         "dependencies": {
           "AWSSDK.Core": "[4.1.3.1, 5.0.0)"
         }
