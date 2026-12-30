@@ -38,6 +38,8 @@ internal static class EndpointMappings
         admin.MapGet("/users", ListUsers)
             .WithName("listUsers");
 
+        AccountEndpoints.Map(api, admin);
+
         return app;
     }
 

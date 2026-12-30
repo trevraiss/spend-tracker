@@ -8,6 +8,7 @@ using System.Diagnostics;
 using System.Globalization;
 using Amazon.RDSDataService;
 using Amazon.RDSDataService.Model;
+using Amazon.Runtime;
 
 namespace SpendTracker.Data;
 
@@ -19,17 +20,75 @@ public sealed record DataApiOptions(string ResourceArn, string SecretArn, string
 }
 
 /// <summary>Runs statements through the RDS Data API (production). Every value is sent as a typed parameter.</summary>
-public sealed class DataApiSqlExecutor(IAmazonRDSDataService client, DataApiOptions options) : ISqlExecutor
+public sealed class DataApiSqlExecutor(IAmazonRDSDataService client, DataApiOptions options) : ISqlDatabase
 {
-    public async Task<long> ExecuteAsync(Sql sql, CancellationToken cancellationToken = default)
+    public Task<long> ExecuteAsync(Sql sql, CancellationToken cancellationToken = default) =>
+        ExecuteAsync(sql, transactionId: null, cancellationToken);
+
+    public Task<IReadOnlyList<SqlRow>> QueryAsync(Sql sql, CancellationToken cancellationToken = default) =>
+        QueryAsync(sql, transactionId: null, cancellationToken);
+
+    public async Task<T> InTransactionAsync<T>(
+        Func<ISqlExecutor, CancellationToken, Task<T>> work, CancellationToken cancellationToken = default)
     {
-        var response = await SendAsync(sql, includeMetadata: false, cancellationToken).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(work);
+        var begin = new BeginTransactionRequest
+        {
+            ResourceArn = options.ResourceArn,
+            SecretArn = options.SecretArn,
+            Database = options.Database,
+        };
+        var transaction = await WhenAwakeAsync(() => client.BeginTransactionAsync(begin, cancellationToken), cancellationToken).ConfigureAwait(false);
+        T result;
+        try
+        {
+            result = await work(new InTransaction(this, transaction.TransactionId), cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await TryRollBackAsync(transaction.TransactionId).ConfigureAwait(false);
+            throw;
+        }
+
+        await client.CommitTransactionAsync(
+            new CommitTransactionRequest { ResourceArn = options.ResourceArn, SecretArn = options.SecretArn, TransactionId = transaction.TransactionId },
+            cancellationToken).ConfigureAwait(false);
+        return result;
+    }
+
+    private async Task TryRollBackAsync(string transactionId)
+    {
+        try
+        {
+            // Not the caller's token: a cancelled request must still release its locks.
+            await client.RollbackTransactionAsync(
+                new RollbackTransactionRequest { ResourceArn = options.ResourceArn, SecretArn = options.SecretArn, TransactionId = transactionId },
+                CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is AmazonServiceException or AmazonClientException or HttpRequestException)
+        {
+            // The error that caused the rollback matters more, and the Data API rolls back abandoned transactions itself.
+        }
+    }
+
+    private sealed class InTransaction(DataApiSqlExecutor executor, string transactionId) : ISqlExecutor
+    {
+        public Task<long> ExecuteAsync(Sql sql, CancellationToken cancellationToken = default) =>
+            executor.ExecuteAsync(sql, transactionId, cancellationToken);
+
+        public Task<IReadOnlyList<SqlRow>> QueryAsync(Sql sql, CancellationToken cancellationToken = default) =>
+            executor.QueryAsync(sql, transactionId, cancellationToken);
+    }
+
+    private async Task<long> ExecuteAsync(Sql sql, string? transactionId, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(sql, transactionId, includeMetadata: false, cancellationToken).ConfigureAwait(false);
         return response.NumberOfRecordsUpdated ?? 0;
     }
 
-    public async Task<IReadOnlyList<SqlRow>> QueryAsync(Sql sql, CancellationToken cancellationToken = default)
+    private async Task<IReadOnlyList<SqlRow>> QueryAsync(Sql sql, string? transactionId, CancellationToken cancellationToken)
     {
-        var response = await SendAsync(sql, includeMetadata: true, cancellationToken).ConfigureAwait(false);
+        var response = await SendAsync(sql, transactionId, includeMetadata: true, cancellationToken).ConfigureAwait(false);
         var columns = response.ColumnMetadata ?? [];
         var ordinals = new Dictionary<string, int>(columns.Count, StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < columns.Count; i++)
@@ -55,7 +114,8 @@ public sealed class DataApiSqlExecutor(IAmazonRDSDataService client, DataApiOpti
 
     private static readonly TimeSpan ResumePollInterval = TimeSpan.FromSeconds(1);
 
-    private async Task<ExecuteStatementResponse> SendAsync(Sql sql, bool includeMetadata, CancellationToken cancellationToken)
+    private async Task<ExecuteStatementResponse> SendAsync(
+        Sql sql, string? transactionId, bool includeMetadata, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(sql);
         var parameters = new List<SqlParameter>(sql.Parameters.Count);
@@ -69,21 +129,34 @@ public sealed class DataApiSqlExecutor(IAmazonRDSDataService client, DataApiOpti
             ResourceArn = options.ResourceArn,
             SecretArn = options.SecretArn,
             Database = options.Database,
+            TransactionId = transactionId,
             Sql = sql.Render(static i => ":" + ParameterName(i)),
             Parameters = parameters,
             IncludeResultMetadata = includeMetadata,
         };
 
+        try
+        {
+            return await WhenAwakeAsync(() => client.ExecuteStatementAsync(request, cancellationToken), cancellationToken).ConfigureAwait(false);
+        }
+        catch (AmazonRDSDataServiceException error) when (error.Message.Contains("Duplicate entry", StringComparison.Ordinal))
+        {
+            throw new SqlDuplicateKeyException();
+        }
+    }
+
+    private async Task<TResponse> WhenAwakeAsync<TResponse>(Func<Task<TResponse>> send, CancellationToken cancellationToken)
+    {
         var started = Stopwatch.GetTimestamp();
         while (true)
         {
             try
             {
-                return await client.ExecuteStatementAsync(request, cancellationToken).ConfigureAwait(false);
+                return await send().ConfigureAwait(false);
             }
             catch (DatabaseResumingException) when (Stopwatch.GetElapsedTime(started) < options.ResumeTimeout)
             {
-                // The statement didn't run, so sending it again is safe.
+                // Nothing ran, so sending it again is safe.
                 await Task.Delay(ResumePollInterval, cancellationToken).ConfigureAwait(false);
             }
         }

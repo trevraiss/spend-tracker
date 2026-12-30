@@ -10,15 +10,14 @@ using MySqlConnector;
 namespace SpendTracker.Data;
 
 /// <summary>Runs statements over a direct MySQL connection (local development, integration tests, VPC fallback).</summary>
-public sealed class MySqlConnectorSqlExecutor(MySqlDataSource dataSource) : ISqlExecutor
+public sealed class MySqlConnectorSqlExecutor(MySqlDataSource dataSource) : ISqlDatabase
 {
     public async Task<long> ExecuteAsync(Sql sql, CancellationToken cancellationToken = default)
     {
         var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
-            using var command = CreateCommand(connection, sql);
-            return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            return await ExecuteAsync(connection, transaction: null, sql, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -27,37 +26,85 @@ public sealed class MySqlConnectorSqlExecutor(MySqlDataSource dataSource) : ISql
         var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
         {
-            using var command = CreateCommand(connection, sql);
-            var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            await using (reader.ConfigureAwait(false))
+            return await QueryAsync(connection, transaction: null, sql, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public async Task<T> InTransactionAsync<T>(
+        Func<ISqlExecutor, CancellationToken, Task<T>> work, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using (connection.ConfigureAwait(false))
+        {
+            // Disposing a transaction that wasn't committed rolls it back.
+            var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            await using (transaction.ConfigureAwait(false))
             {
-                var ordinals = new Dictionary<string, int>(reader.FieldCount, StringComparer.OrdinalIgnoreCase);
-                for (var i = 0; i < reader.FieldCount; i++)
-                {
-                    ordinals.TryAdd(reader.GetName(i), i);
-                }
-
-                var rows = new List<SqlRow>();
-                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                {
-                    var values = new object?[reader.FieldCount];
-                    for (var i = 0; i < reader.FieldCount; i++)
-                    {
-                        values[i] = reader.IsDBNull(i) ? null : reader.GetValue(i);
-                    }
-
-                    rows.Add(new SqlRow(ordinals, values));
-                }
-
-                return rows;
+                var result = await work(new InTransaction(connection, transaction), cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                return result;
             }
         }
     }
 
-    private static MySqlCommand CreateCommand(MySqlConnection connection, Sql sql)
+    private sealed class InTransaction(MySqlConnection connection, MySqlTransaction transaction) : ISqlExecutor
+    {
+        public Task<long> ExecuteAsync(Sql sql, CancellationToken cancellationToken = default) =>
+            MySqlConnectorSqlExecutor.ExecuteAsync(connection, transaction, sql, cancellationToken);
+
+        public Task<IReadOnlyList<SqlRow>> QueryAsync(Sql sql, CancellationToken cancellationToken = default) =>
+            MySqlConnectorSqlExecutor.QueryAsync(connection, transaction, sql, cancellationToken);
+    }
+
+    private static async Task<long> ExecuteAsync(
+        MySqlConnection connection, MySqlTransaction? transaction, Sql sql, CancellationToken cancellationToken)
+    {
+        using var command = CreateCommand(connection, transaction, sql);
+        try
+        {
+            return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (MySqlException error) when (error.ErrorCode == MySqlErrorCode.DuplicateKeyEntry)
+        {
+            throw new SqlDuplicateKeyException();
+        }
+    }
+
+    private static async Task<IReadOnlyList<SqlRow>> QueryAsync(
+        MySqlConnection connection, MySqlTransaction? transaction, Sql sql, CancellationToken cancellationToken)
+    {
+        using var command = CreateCommand(connection, transaction, sql);
+        var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        await using (reader.ConfigureAwait(false))
+        {
+            var ordinals = new Dictionary<string, int>(reader.FieldCount, StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < reader.FieldCount; i++)
+            {
+                ordinals.TryAdd(reader.GetName(i), i);
+            }
+
+            var rows = new List<SqlRow>();
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var values = new object?[reader.FieldCount];
+                for (var i = 0; i < reader.FieldCount; i++)
+                {
+                    values[i] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+                }
+
+                rows.Add(new SqlRow(ordinals, values));
+            }
+
+            return rows;
+        }
+    }
+
+    private static MySqlCommand CreateCommand(MySqlConnection connection, MySqlTransaction? transaction, Sql sql)
     {
         ArgumentNullException.ThrowIfNull(sql);
         var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = sql.Render(static i => "@p" + i.ToString(CultureInfo.InvariantCulture));
         for (var i = 0; i < sql.Parameters.Count; i++)
         {
