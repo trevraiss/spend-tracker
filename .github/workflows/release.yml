@@ -63,7 +63,9 @@ jobs:
       artifact-name: ${{ needs.build.outputs.artifact-name }}
       previous-ref: ${{ needs.refs.outputs.previous-tag }}
     secrets:
-      DEPLOY_CONFIG: ${{ secrets.DEPLOY_CONFIG }} # deploy.yml's job gets the environment's value
+      # deploy.yml's job gets the environment's values
+      DEPLOY_CONFIG: ${{ secrets.DEPLOY_CONFIG }}
+      AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
 
   deploy-prod:
     needs: [refs, build, deploy-dev]
@@ -79,7 +81,9 @@ jobs:
       artifact-name: ${{ needs.build.outputs.artifact-name }}
       previous-ref: ${{ needs.refs.outputs.previous-tag }}
     secrets:
-      DEPLOY_CONFIG: ${{ secrets.DEPLOY_CONFIG }} # deploy.yml's job gets the environment's value
+      # deploy.yml's job gets the environment's values
+      DEPLOY_CONFIG: ${{ secrets.DEPLOY_CONFIG }}
+      AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
 
   draft-release:
     needs: [refs, build, deploy-prod]

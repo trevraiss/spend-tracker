@@ -37,6 +37,9 @@ on:
       # silently empty. The value still comes from the environment set on the deploy job below.
       DEPLOY_CONFIG:
         required: true
+      # Not a variable: GitHub prints those in the public log, and the ARN contains the AWS account ID (G2).
+      AWS_DEPLOY_ROLE_ARN:
+        required: true
 
 permissions: {}
 
@@ -113,7 +116,7 @@ jobs:
         run: node ci/src/deploy-region.ts
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ steps.config.outputs.region }}
           mask-aws-account-id: true
           role-duration-seconds: 3600

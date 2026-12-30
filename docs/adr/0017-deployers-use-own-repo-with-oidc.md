@@ -15,7 +15,7 @@ Other households should be able to run their own instance with only a browser, a
 - **No AWS keys anywhere.** The workflows sign in with GitHub OIDC to the roles created by `aws-setup.yaml`.
 - **All deployment config lives in GitHub environments**, never in the repo:
   - secret `DEPLOY_CONFIG`: the deployment config JSON, validated against `deploy.config.schema.json` at synth
-  - variables `AWS_DEPLOY_ROLE_ARN` and `AWS_BOOTSTRAP_ROLE_ARN`, from the setup stack's outputs
+  - secrets `AWS_DEPLOY_ROLE_ARN` and `AWS_BOOTSTRAP_ROLE_ARN`, from the setup stack's outputs: not credentials, but they contain the account ID
 - **The config is never echoed.** Only the region is read before synth, by a script that reports only generic errors (a JSON parse error would quote the secret).
 
 ## Alternatives considered

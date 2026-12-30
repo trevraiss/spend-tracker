@@ -516,7 +516,7 @@ Check that the chosen `modelId` is offered in `bedrockRegion` before deploying (
    - the permissions boundaries and the CloudFormation execution policy (§7.2)
    - EventBridge rules and an SNS topic for deploy alarms (§9.2, G1)
 2. Customise the repo's OIDC subject claim to the same keys. The README gives the one-off `gh api` command, and the preflight check confirms it.
-3. In the repo's GitHub environment (`dev` or `prod`), set the variables `AWS_DEPLOY_ROLE_ARN` and `AWS_BOOTSTRAP_ROLE_ARN` from the stack's outputs, and the secret `DEPLOY_CONFIG` (the deployment config JSON, §9). In the upstream repo, the repository variable `DEPLOY_DEV=true` turns on dev deploys from `main` and from releases. Deployers' copies leave it unset and deploy releases to prod only.
+3. In the repo's GitHub environment (`dev` or `prod`), set these secrets: `AWS_DEPLOY_ROLE_ARN` and `AWS_BOOTSTRAP_ROLE_ARN` from the stack's outputs, and `DEPLOY_CONFIG` (the deployment config JSON, §9). In the upstream repo, the repository variable `DEPLOY_DEV=true` turns on dev deploys from `main` and from releases. Deployers' copies leave it unset and deploy releases to prod only.
 4. Run the **Bootstrap** workflow. It runs `cdk bootstrap` through the bootstrap role, with `--cloudformation-execution-policies` set to `SpendTrackerCfnExecution` (scoped to the services this app uses, not `AdministratorAccess`) and the toolkit boundary on every bootstrap role (§7.2).
 
 **How "CI-only deploys" is enforced:**
@@ -585,7 +585,7 @@ GitHub is now **part of the production trust boundary**: whoever controls `main`
 - No self-hosted runners.
 
 #### Nothing sensitive in public logs or artifacts (G2), enforced by SEC-18
-- `DEPLOY_CONFIG` and test credentials are environment **secrets**. AWS account IDs are masked with `::add-mask::` as soon as they're known.
+- `DEPLOY_CONFIG`, the AWS role ARNs (they contain the account ID, and GitHub prints variables in the log) and test credentials are environment **secrets**. AWS account IDs are masked with `::add-mask::` as soon as they're known.
 - Artifacts carry no config (§3.1, CI step 6). CDK writes stack outputs to a temporary file and never prints them.
 - Playwright traces, videos and HAR files are off in CI. When a test fails, its trace is **redacted** (`Authorization`, cookies, tokens, and OAuth `code`/`state` removed), scanned, and only then uploaded, with 3-day retention. ZAP uploads a summary only.
 - Before upload, every artifact is scanned with gitleaks plus `ci/src/leak-scan.ts`: JWTs, email addresses (other than `example.*` domains, and .NET type names in the AOT binary that only look like addresses), AWS account IDs, access keys, Cognito pool IDs and domains, API Gateway and CloudFront hosts, and private keys. Any hit fails the job, and matches are reported redacted, because the job log is public too.

@@ -69,6 +69,8 @@ describe('check-deployment', () => {
     const healthy = await run(healthyApi, blocked);
     expect(healthy.failures).toEqual([]);
     expect(healthy.log).toMatch(/::notice::.*not checked/);
+    expect(healthy.log).toMatch(/^skip the API answers through CloudFront$/m);
+    expect(healthy.log).not.toMatch(/^ok +the API answers through CloudFront$/m);
     expect((await run({ ...healthyApi, '/api/health': [500, ''] }, blocked)).failures).toHaveLength(1);
   });
 

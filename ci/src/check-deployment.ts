@@ -35,8 +35,11 @@ interface Reply {
   readonly body: string;
 }
 
+/** The reply says nothing about the app, because CloudFront refused this runner's country. */
+const notVisible = Symbol('not visible from this country');
+
 /** Returns what's wrong, or undefined if the reply is as expected. Must not quote the reply. */
-type Expectation = (reply: Reply) => string | undefined;
+type Expectation = (reply: Reply) => string | typeof notVisible | undefined;
 
 const status = (expected: number, also: Expectation = () => undefined): Expectation => (reply) =>
   reply.status === expected ? also(reply) : `expected ${String(expected)}, got ${String(reply.status)}`;
@@ -61,6 +64,7 @@ export interface Options {
 export async function checkDeployment({ api, site }: Addresses, options: Options = {}): Promise<string[]> {
   const { attempts = 6, delayMs = 10_000, log = console.log } = options;
   const failures: string[] = [];
+  let blocked = false;
 
   const get = async (base: string, path: string): Promise<Reply> => {
     const response = await fetch(new URL(path, base), { redirect: 'manual', signal: AbortSignal.timeout(35_000) });
@@ -78,6 +82,11 @@ export async function checkDeployment({ api, site }: Addresses, options: Options
           log(`ok   ${name}`);
           return reply;
         }
+        if (wrong === notVisible) {
+          log(`skip ${name}`);
+          blocked = true;
+          return undefined;
+        }
         problem = wrong;
       } catch (error) {
         // The message can contain the address.
@@ -93,12 +102,10 @@ export async function checkDeployment({ api, site }: Addresses, options: Options
     status(403, (r) => (r.body === '' ? undefined : 'the 403 came from API Gateway, not from the API')));
   await check('the API refuses anonymous callers', api, '/api/me', status(401));
 
-  let blocked = false;
-  const viaCloudFront = 'the API answers through CloudFront';
-  await check(viaCloudFront, site, '/api/health', (reply) => {
-    blocked = blockedByCountry(reply);
-    return blocked ? undefined : status(200, (r) => (isJson(r, (v) => v['status'] === 'ok') ? undefined : 'unexpected body'))(reply);
-  });
+  await check('the API answers through CloudFront', site, '/api/health', (reply) =>
+    blockedByCountry(reply)
+      ? notVisible
+      : status(200, (r) => (isJson(r, (v) => v['status'] === 'ok') ? undefined : 'unexpected body'))(reply));
   if (blocked) {
     log('::notice::The site was not checked through CloudFront: this runner is outside allowedCountries.');
     return failures;

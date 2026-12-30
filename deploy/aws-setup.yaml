@@ -646,10 +646,10 @@ Resources:
 
 Outputs:
   DeployRoleArn:
-    Description: Set as the AWS_DEPLOY_ROLE_ARN variable of the GitHub Environment.
+    Description: Set as the AWS_DEPLOY_ROLE_ARN secret of the GitHub Environment.
     Value: !GetAtt DeployRole.Arn
   BootstrapRoleArn:
-    Description: Set as the AWS_BOOTSTRAP_ROLE_ARN variable of the GitHub Environment.
+    Description: Set as the AWS_BOOTSTRAP_ROLE_ARN secret of the GitHub Environment.
     Value: !GetAtt BootstrapRole.Arn
   AppPermissionsBoundaryName:
     Description: Applied by the CDK app to every role it creates (infra/src/security.ts).
