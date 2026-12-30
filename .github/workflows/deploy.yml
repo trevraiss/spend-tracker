@@ -99,6 +99,7 @@ jobs:
               --source-digest "$COMMIT" --deny-self-hosted-runners > /dev/null
           done < SHA256SUMS
           echo "Verified $listed files against their attestations"
+          chmod +x api/bootstrap # artifacts don't keep file modes, and Lambda must be able to run it
       - id: config
         name: Region from the deployment config
         env:

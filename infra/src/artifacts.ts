@@ -8,7 +8,7 @@
 // Anything else is "local": it synthesises normally (for tests and review), but every stack carries a
 // CloudFormation rule that can never pass, so the templates can't be deployed by hand.
 
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ConfigSource, Frontend } from './config.ts';
@@ -51,6 +51,11 @@ export function resolveArtifacts(
   const missing = required.filter((path) => !existsSync(path));
   if (origin === 'ci' && missing.length > 0) {
     throw new Error(`Attested artifacts are incomplete; missing: ${missing.join(', ')}`);
+  }
+  // Lambda can't start a bootstrap that isn't executable, and CDK zips it with the mode it has here.
+  // Windows has no execute bit; CI deploys only from Linux.
+  if (origin === 'ci' && process.platform !== 'win32' && (statSync(join(artifacts.apiDir, 'bootstrap')).mode & 0o111) === 0) {
+    throw new Error('Attested api/bootstrap is not executable, so Lambda could not start it');
   }
   return artifacts;
 }
