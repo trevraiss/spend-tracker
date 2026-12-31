@@ -12,6 +12,10 @@
     <PackageReference Include="MySqlConnector" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\SpendTracker.Domain\SpendTracker.Domain.csproj" />
+  </ItemGroup>
+
   <!-- Sql.Trusted (raw SQL text) is internal. Only the migrator and tests may use it; SecurityTests enforces this list. -->
   <ItemGroup>
     <InternalsVisibleTo Include="SpendTracker.Migrator" />

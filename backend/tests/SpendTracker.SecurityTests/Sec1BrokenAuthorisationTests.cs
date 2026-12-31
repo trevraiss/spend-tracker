@@ -14,6 +14,8 @@ public sealed class Sec1BrokenAuthorisationTests(ApiFactory factory) : IClassFix
     {
         ["POST /api/admin/accounts"] = AccountEndpointTests.ValidBody,
         ["POST /api/admin/imports"] = """{"accountId":1,"fileName":"statement.csv"}""",
+        ["PUT /api/admin/imports/{id:long}/format"] = ImportEndpointTests.ValidFormat,
+        ["POST /api/admin/imports/{id:long}/commit"] = """{"skip":[]}""",
         ["PUT /api/admin/accounts/{id:long}"] = AccountEndpointTests.ValidBody.Replace("Everyday", "Renamed", StringComparison.Ordinal),
     };
 

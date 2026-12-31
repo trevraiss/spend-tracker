@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The stateless front of the system (solution design §2, §3.1, §7): the API Lambda and HTTP API, the Cognito app
+// The stateless part of the system (solution design §2, §3.1, §5, §7): the API Lambda and HTTP API, the importer, the Cognito app
 // client, the web and imports buckets and the CloudFront distribution. They share a stack because they reference each other:
 // the app client registers CloudFront's URLs, CloudFront routes /api/* to the HTTP API, and the API's JWT
 // authorizer accepts only that app client.
@@ -52,6 +52,7 @@ import { suppress } from '../security.ts';
 import { apiCsp, appCsp, permissionsPolicy } from '../web/headers.ts';
 import { routerFunctionCode } from '../web/router.ts';
 import { databaseName } from './data.ts';
+import { Importer } from './importer.ts';
 
 /** Must match OriginVerifyOptions.HeaderName in SpendTracker.Api. */
 export const originVerifyHeader = 'x-origin-verify';
@@ -69,6 +70,7 @@ export interface AppStackProps extends StackProps {
 
 export class AppStack extends Stack {
   readonly apiFunction: LambdaFunction;
+  readonly importerFunction: LambdaFunction;
   readonly httpApi: HttpApi;
   readonly distribution: Distribution;
   readonly appClient: UserPoolClient;
@@ -99,7 +101,7 @@ export class AppStack extends Stack {
     });
     const apiRole = new Role(this, 'ApiFunctionRole', {
       assumedBy: new ServicePrincipal('lambda.amazonaws.com'),
-      description: 'Spend Tracker API: Data API on one cluster, two secrets, uploads to imports/, its own log group',
+      description: 'Spend Tracker API: Data API on one cluster, two secrets, uploads to imports/, starting the importer, its own log group',
       inlinePolicies: {
         api: new PolicyDocument({
           statements: [
@@ -317,6 +319,19 @@ export class AppStack extends Stack {
     apiRole.addToPolicy(
       new PolicyStatement({ sid: 'SignUploads', actions: ['s3:PutObject'], resources: [importsBucket.arnForObjects('imports/*')] }),
     );
+
+    this.importerFunction = new Importer(this, 'Importer', {
+      codeDir: props.artifacts.importerDir,
+      bucket: importsBucket,
+      dataKey: props.dataKey,
+      logsKey: props.logsKey,
+      cluster: props.cluster,
+      appSecret: props.appSecret,
+    }).function;
+    apiRole.addToPolicy(
+      new PolicyStatement({ sid: 'StartImporter', actions: ['lambda:InvokeFunction'], resources: [this.importerFunction.functionArn] }),
+    );
+    this.apiFunction.addEnvironment('Imports__ImporterFunction', this.importerFunction.functionName);
 
     // ---- Cognito app client: public SPA client, code flow with PKCE only (SEC-8).
     const siteOrigin = (path: string) => `https://${distribution.distributionDomainName}${path}`;

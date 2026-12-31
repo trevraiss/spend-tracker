@@ -14,6 +14,15 @@
           "Amazon.Lambda.RuntimeSupport": "2.2.0"
         }
       },
+      "AWSSDK.Lambda": {
+        "type": "Direct",
+        "requested": "[4.1.6.1, )",
+        "resolved": "4.1.6.1",
+        "contentHash": "NF0qOUQ1JOpFJo9ftyg/LLkWMkLDYzsKgSsBF6uT7eYQe0lh3RT4A9hxm0g8Jq3+MhyofixMgjJdl3zydCzYQQ==",
+        "dependencies": {
+          "AWSSDK.Core": "[4.1.3.1, 5.0.0)"
+        }
+      },
       "AWSSDK.S3": {
         "type": "Direct",
         "requested": "[4.1.4.3, )",
@@ -119,7 +128,8 @@
         "type": "Project",
         "dependencies": {
           "AWSSDK.RDSDataService": "[4.1.0.6, )",
-          "MySqlConnector": "[3.0.0, )"
+          "MySqlConnector": "[3.0.0, )",
+          "SpendTracker.Domain": "[1.0.0, )"
         }
       },
       "spendtracker.domain": {

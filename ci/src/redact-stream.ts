@@ -9,8 +9,11 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { rules } from './leak-scan.ts';
 
+/** A stack output, as cdk prints it. Even an ID on its own can be enough to work out an address. */
+const stackOutput = /^(SpendTracker-[\w-]+\.\w+ = ).+$/;
+
 export function redactLine(line: string): string {
-  let out = line;
+  let out = line.replace(stackOutput, '$1***');
   for (const { pattern, allow } of rules) {
     out = out.replace(new RegExp(pattern.source, pattern.flags), (match) => (allow?.(match) ? match : '***'));
   }

@@ -4,6 +4,7 @@
     <Project Path="src/SpendTracker.Api/SpendTracker.Api.csproj" />
     <Project Path="src/SpendTracker.Data/SpendTracker.Data.csproj" />
     <Project Path="src/SpendTracker.Domain/SpendTracker.Domain.csproj" />
+    <Project Path="src/SpendTracker.Importer/SpendTracker.Importer.csproj" />
     <Project Path="src/SpendTracker.Migrator/SpendTracker.Migrator.csproj" />
   </Folder>
   <Folder Name="/tests/">

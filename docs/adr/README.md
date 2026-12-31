@@ -17,7 +17,7 @@ Each ADR explains one significant decision: the context, what we decided, the al
 | 2 | Aurora MySQL Serverless v2 with auto-pause | Not yet written (infra) |
 | 3 | [RDS Data API over Lambda-in-VPC](0003-rds-data-api.md) | Proposed (pending spike S1) |
 | 4 | ECB reference rates for FX | Not yet written (M4) |
-| 5 | Step Functions import pipeline with native Bedrock integration | Not yet written (M2/M3) |
+| 5 | Step Functions import pipeline with native Bedrock integration | Replaced before it was built by [ADR-0024](0024-one-background-importer.md). The AI stage (M4) will reopen it |
 | 6 | [Bearer tokens in memory, not cookie sessions](0006-tokens-in-memory.md) | Accepted |
 | 7 | [C# on .NET 10 Native AOT, one Minimal API Lambda](0007-csharp-native-aot-minimal-api.md) | Accepted |
 | 8 | [Hand-written SQL behind `ISqlExecutor`, no ORM](0008-hand-written-sql-no-orm.md) | Accepted |
@@ -36,3 +36,4 @@ Each ADR explains one significant decision: the context, what we decided, the al
 | 21 | [Build artifacts carry no config; settings arrive at deploy time](0021-config-free-artifacts.md) | Accepted |
 | 22 | [Deployers deploy only tagged, attested releases](0022-deployers-deploy-releases-only.md) | Accepted |
 | 23 | [File uploads of any size go straight from the browser to S3](0023-file-uploads-direct-to-s3.md) | Accepted |
+| 24 | [One background function reads imports, without Step Functions for now](0024-one-background-importer.md) | Accepted |

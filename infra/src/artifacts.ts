@@ -19,6 +19,8 @@ export interface Artifacts {
   readonly origin: DeployOrigin;
   /** Directory holding the API's Native AOT `bootstrap` binary. */
   readonly apiDir: string;
+  /** Directory holding the importer's Native AOT `bootstrap` binary. */
+  readonly importerDir: string;
   /** Directory holding the database migrator's Native AOT `bootstrap` binary. */
   readonly migratorDir: string;
   /** Built web app for each frontend (contains index.html). */
@@ -47,10 +49,11 @@ export function resolveArtifacts(
   const artifacts: Artifacts = {
     origin,
     apiDir: join(root, 'api'),
+    importerDir: join(root, 'importer'),
     migratorDir: join(root, 'migrator'),
     webDir: (frontend) => join(root, 'web', frontend),
   };
-  const binaries = [join(artifacts.apiDir, 'bootstrap'), join(artifacts.migratorDir, 'bootstrap')];
+  const binaries = [artifacts.apiDir, artifacts.importerDir, artifacts.migratorDir].map((dir) => join(dir, 'bootstrap'));
   const required = [...binaries, ...frontends.map((f) => join(artifacts.webDir(f), 'index.html'))];
   const missing = required.filter((path) => !existsSync(path));
   if (origin === 'ci' && missing.length > 0) {

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
 using Amazon.S3;
 using Amazon.S3.Model;
 using Microsoft.Extensions.Options;
+using SpendTracker.Data.Importing;
 using SpendTracker.Domain.Importing;
 
 namespace SpendTracker.Api.Importing;
@@ -41,15 +41,13 @@ internal sealed class S3ImportUploads(IAmazonS3 client, ImportUploadOptions opti
 
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
 
-    public static string KeyFor(long importId) => string.Create(CultureInfo.InvariantCulture, $"imports/{importId}/source.csv");
-
     public async Task<UploadForm> CreateFormAsync(long importId)
     {
         // Every field here is also a condition in the signed policy, so it can't be left out or changed.
         var response = await client.CreatePresignedPostAsync(new CreatePresignedPostRequest
         {
             BucketName = options.Bucket,
-            Key = KeyFor(importId),
+            Key = ImportFiles.KeyFor(importId),
             Expires = clock.GetUtcNow().Add(Lifetime).UtcDateTime,
             Fields = new Dictionary<string, string>
             {

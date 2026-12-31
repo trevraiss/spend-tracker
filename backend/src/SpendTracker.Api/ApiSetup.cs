@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Amazon.Lambda;
 using Amazon.RDSDataService;
 using Amazon.S3;
 using Microsoft.AspNetCore.Authentication;
@@ -52,6 +53,8 @@ internal static class ApiSetup
         services.AddSingleton<IImportStore, ImportRepository>();
         services.AddSingleton<IImportUploads>(static sp =>
             new S3ImportUploads(new AmazonS3Client(), ImportUploadOptions.From(sp.GetRequiredService<IConfiguration>()), TimeProvider.System));
+        services.AddSingleton<IImporterStarter>(static sp =>
+            new LambdaImporterStarter(new AmazonLambdaClient(), LambdaImporterStarter.FunctionFrom(sp.GetRequiredService<IConfiguration>())));
         return services;
     }
 

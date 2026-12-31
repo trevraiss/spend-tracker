@@ -93,6 +93,13 @@ internal static class AccountEndpoints
         {
             return NameTaken();
         }
+        catch (AccountCurrencyLockedException)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["currency"] = ["This account has imported transactions, so its currency can't be changed."],
+            });
+        }
     }
 
     private static Task<Results<Ok<AccountResponse>, NotFound>> Archive(

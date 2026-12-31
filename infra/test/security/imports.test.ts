@@ -40,14 +40,28 @@ describe('SEC-6: imports bucket', () => {
     expect(JSON.stringify(prod?.['AllowedOrigins'])).toContain('Distribution');
   });
 
-  it('lets only the API write, only under imports/, and lets nothing read yet', () => {
+  it('lets only the API write and only the importer read, and only under imports/', () => {
     const touching = identityStatements(s).filter(
       ({ statement }) => statement.Effect === 'Allow' && /"Imports[0-9A-F]{8}"/.test(JSON.stringify(statement.Resource)),
     );
-    expect(touching).toHaveLength(1);
-    expect(touching[0]?.where).toMatch(/^app\/ApiFunctionRole/);
-    expect(touching[0]?.statement.Action).toBe('s3:PutObject');
-    expect(JSON.stringify(touching[0]?.statement.Resource)).toContain('/imports/*');
+    const [api, importer, ...others] = touching.sort((a, b) => a.where.localeCompare(b.where));
+    expect(others).toEqual([]);
+    expect(api?.where).toMatch(/^app\/ApiFunctionRole/);
+    expect(api?.statement.Action).toBe('s3:PutObject');
+    expect(importer?.where).toMatch(/^app\/ImporterRole/);
+    // Versions only, so a second upload to the same key can't be read in place of the first.
+    expect(importer?.statement.Action).toEqual(['s3:DeleteObjectVersion', 's3:GetObjectVersion']);
+    for (const { statement } of touching) expect(JSON.stringify(statement.Resource)).toContain('/imports/*');
+  });
+
+  it('starts the importer for files under imports/ in this bucket only', () => {
+    expect(importsBucket(s)['NotificationConfiguration']).toEqual({ EventBridgeConfiguration: { EventBridgeEnabled: true } });
+    const rules = s.resources('AWS::Events::Rule').filter(([where]) => where.startsWith('app/'));
+    expect(rules).toHaveLength(1);
+    const properties = rules[0]?.[1]['Properties'] as Json;
+    expect(properties['EventPattern']).toMatchObject({ source: ['aws.s3'], 'detail-type': ['Object Created'], detail: { object: { key: [{ prefix: 'imports/' }] } } });
+    expect(JSON.stringify(properties['EventPattern'])).toMatch(/"bucket":\{"name":\[\{"Ref":"Imports[0-9A-F]{8}"\}\]\}/);
+    expect(JSON.stringify(properties['Targets'])).toContain('ImporterFunction');
   });
 
   it('lets the API create data keys only through S3', () => {

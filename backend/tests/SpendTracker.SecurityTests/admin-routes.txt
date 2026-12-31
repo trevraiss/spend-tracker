@@ -7,3 +7,10 @@ PUT /api/admin/accounts/{id:long}
 POST /api/admin/accounts/{id:long}/archive
 POST /api/admin/accounts/{id:long}/restore
 POST /api/admin/imports
+GET /api/admin/imports
+GET /api/admin/imports/{id:long}
+GET /api/admin/imports/{id:long}/transactions
+PUT /api/admin/imports/{id:long}/format
+POST /api/admin/imports/{id:long}/commit
+POST /api/admin/imports/{id:long}/cancel
+POST /api/admin/imports/{id:long}/rollback

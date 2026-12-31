@@ -38,6 +38,7 @@ export const lambdaEnvironment: Readonly<Record<string, string>> = {
   Database__SecretArn: 'arn:aws:secretsmanager:us-east-1:000000000000:secret:smoke-test',
   Database__Name: 'spend_tracker',
   Imports__Bucket: 'smoke-test',
+  Imports__ImporterFunction: 'smoke-test',
   Imports__KeyArn: 'arn:aws:kms:us-east-1:000000000000:key/smoke-test',
   OriginVerify__SecretArn: originSecretArn,
 };

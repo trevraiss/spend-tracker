@@ -61,6 +61,7 @@
       "spendtracker.api": {
         "type": "Project",
         "dependencies": {
+          "AWSSDK.Lambda": "[4.1.6.1, )",
           "AWSSDK.S3": "[4.1.4.3, )",
           "AWSSDK.SecretsManager": "[4.1.1.6, )",
           "Amazon.Lambda.AspNetCoreServer.Hosting": "[2.2.1, )",
@@ -73,7 +74,8 @@
         "type": "Project",
         "dependencies": {
           "AWSSDK.RDSDataService": "[4.1.0.6, )",
-          "MySqlConnector": "[3.0.0, )"
+          "MySqlConnector": "[3.0.0, )",
+          "SpendTracker.Domain": "[1.0.0, )"
         }
       },
       "spendtracker.domain": {
@@ -127,6 +129,15 @@
         "dependencies": {
           "AWSSDK.Extensions.Numerics": "[4.1.0, 5.0.0)",
           "System.IO.Hashing": "11.0.0"
+        }
+      },
+      "AWSSDK.Lambda": {
+        "type": "CentralTransitive",
+        "requested": "[4.1.6.1, )",
+        "resolved": "4.1.6.1",
+        "contentHash": "NF0qOUQ1JOpFJo9ftyg/LLkWMkLDYzsKgSsBF6uT7eYQe0lh3RT4A9hxm0g8Jq3+MhyofixMgjJdl3zydCzYQQ==",
+        "dependencies": {
+          "AWSSDK.Core": "[4.1.3.1, 5.0.0)"
         }
       },
       "AWSSDK.RDSDataService": {

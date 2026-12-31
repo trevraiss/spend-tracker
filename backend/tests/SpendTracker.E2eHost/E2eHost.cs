@@ -27,6 +27,7 @@ internal static class E2eHost
         builder.Services.Replace(ServiceDescriptor.Singleton<IAccountStore, InMemoryAccountStore>());
         builder.Services.Replace(ServiceDescriptor.Singleton<IImportStore, InMemoryImportStore>());
         builder.Services.Replace(ServiceDescriptor.Singleton<IImportUploads, FakeImportUploads>());
+        builder.Services.Replace(ServiceDescriptor.Singleton<IImporterStarter, FakeImporterStarter>());
         builder.Services.AddSingleton<IStartupFilter, FakeApiGatewayAuthorizer>();
 
         var app = builder.Build();

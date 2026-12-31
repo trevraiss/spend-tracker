@@ -318,6 +318,32 @@
       }
     },
     "/api/admin/imports": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "listImports",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ImportSummary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cognito": [ ]
+          }
+        ]
+      },
       "post": {
         "tags": [
           "Admin"
@@ -353,6 +379,289 @@
                 }
               }
             }
+          }
+        },
+        "security": [
+          {
+            "cognito": [ ]
+          }
+        ]
+      }
+    },
+    "/api/admin/imports/{id}": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "getImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "cognito": [ ]
+          }
+        ]
+      }
+    },
+    "/api/admin/imports/{id}/transactions": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "listImportTransactions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "possibleDuplicates",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ImportedTransaction"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cognito": [ ]
+          }
+        ]
+      }
+    },
+    "/api/admin/imports/{id}/format": {
+      "put": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "chooseImportFormat",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportFormatDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "cognito": [ ]
+          }
+        ]
+      }
+    },
+    "/api/admin/imports/{id}/commit": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "commitImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommitImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "cognito": [ ]
+          }
+        ]
+      }
+    },
+    "/api/admin/imports/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "cancelImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "cognito": [ ]
+          }
+        ]
+      }
+    },
+    "/api/admin/imports/{id}/rollback": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "rollBackImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
           }
         },
         "security": [
@@ -448,6 +757,104 @@
           "other"
         ]
       },
+      "CommitImportRequest": {
+        "required": [
+          "skip"
+        ],
+        "type": "object",
+        "properties": {
+          "skip": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "description": "The IDs of the possible duplicates to leave out. Everything else is imported."
+      },
+      "DetectedFormatDocument": {
+        "required": [
+          "encoding",
+          "delimiter",
+          "skipLines",
+          "columnNames",
+          "sampleRows",
+          "suggestion",
+          "dayAndMonthUnclear"
+        ],
+        "type": "object",
+        "properties": {
+          "encoding": {
+            "type": "string",
+            "description": "The suggested encoding."
+          },
+          "delimiter": {
+            "type": "string",
+            "description": "The suggested column separator."
+          },
+          "skipLines": {
+            "type": "integer",
+            "description": "Lines before the header, or before the data if there's no header.",
+            "format": "int32"
+          },
+          "columnNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "From the header. Empty if there isn't one."
+          },
+          "sampleRows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "The first few rows, with long values cut short."
+          },
+          "suggestion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Null if the date, description or amount wasn't found.",
+                "$ref": "#/components/schemas/ImportFormatDocument"
+              }
+            ]
+          },
+          "dayAndMonthUnclear": {
+            "type": "boolean",
+            "description": "Every date seen would also be valid with the day and month swapped."
+          }
+        },
+        "description": "What a file looks like, for the admin to check. The names and rows are untrusted text from the file."
+      },
+      "DuplicateCandidate": {
+        "required": [
+          "date",
+          "description",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "description": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "description": "A transaction that the account already has."
+      },
       "HealthResponse": {
         "required": [
           "status"
@@ -501,6 +908,401 @@
                 "type": "string"
               }
             }
+          }
+        }
+      },
+      "ImportAmountDocument": {
+        "required": [
+          "mode",
+          "amount",
+          "invert",
+          "debit",
+          "credit",
+          "indicator",
+          "debitValue",
+          "creditValue"
+        ],
+        "type": "object",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/ImportAmountMode"
+          },
+          "amount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "invert": {
+            "type": "boolean"
+          },
+          "debit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "credit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "indicator": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "debitValue": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "creditValue": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "Which columns hold the amount. Each mode uses some of the fields, and the others are ignored."
+      },
+      "ImportAmountMode": {
+        "enum": [
+          "signed",
+          "debit_credit",
+          "amount_indicator"
+        ]
+      },
+      "ImportColumnsDocument": {
+        "required": [
+          "date",
+          "description",
+          "amount",
+          "currency",
+          "balance",
+          "reference"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "description": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "amount": {
+            "$ref": "#/components/schemas/ImportAmountDocument"
+          },
+          "currency": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "balance": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "reference": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        },
+        "description": "What each column holds, counting from 0."
+      },
+      "ImportCounts": {
+        "required": [
+          "rows",
+          "transactions",
+          "duplicates",
+          "possibleDuplicates",
+          "unreadable"
+        ],
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "description": "Rows with anything in them, apart from the header.",
+            "format": "int64"
+          },
+          "transactions": {
+            "type": "integer",
+            "description": "How many will be, or were, imported.",
+            "format": "int64"
+          },
+          "duplicates": {
+            "type": "integer",
+            "description": "How many were left out because the account already has them.",
+            "format": "int64"
+          },
+          "possibleDuplicates": {
+            "type": "integer",
+            "description": "How many of Transactions look like one the account already has.",
+            "format": "int64"
+          },
+          "unreadable": {
+            "type": "integer",
+            "description": "How many rows can't be imported.",
+            "format": "int64"
+          }
+        },
+        "description": "What was found in a file."
+      },
+      "ImportFormatDocument": {
+        "required": [
+          "encoding",
+          "delimiter",
+          "quote",
+          "skipLines",
+          "hasHeader",
+          "dateFormat",
+          "decimalSeparator",
+          "thousandsSeparator",
+          "columns"
+        ],
+        "type": "object",
+        "properties": {
+          "encoding": {
+            "type": "string"
+          },
+          "delimiter": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "skipLines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hasHeader": {
+            "type": "boolean"
+          },
+          "dateFormat": {
+            "type": "string"
+          },
+          "decimalSeparator": {
+            "type": "string"
+          },
+          "thousandsSeparator": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "columns": {
+            "$ref": "#/components/schemas/ImportColumnsDocument"
+          }
+        },
+        "description": "An ImportFormat as it's stored and as the API sends and receives it."
+      },
+      "ImportProblem": {
+        "required": [
+          "line",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "description": "A row that can't be imported. The reason never contains text from the file."
+      },
+      "ImportResponse": {
+        "required": [
+          "id",
+          "accountId",
+          "fileName",
+          "status",
+          "createdAt",
+          "counts",
+          "error",
+          "problems",
+          "format",
+          "detected"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "accountId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ImportStatus"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "counts": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImportCounts"
+              }
+            ]
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportProblem"
+            }
+          },
+          "format": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImportFormatDocument"
+              }
+            ]
+          },
+          "detected": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DetectedFormatDocument"
+              }
+            ]
+          }
+        },
+        "description": "Everything about one import, to choose its format or review it."
+      },
+      "ImportStatus": {
+        "enum": [
+          "awaiting_upload",
+          "awaiting_format",
+          "reading",
+          "ready_for_review",
+          "committed",
+          "rolled_back",
+          "failed",
+          "cancelled"
+        ]
+      },
+      "ImportSummary": {
+        "required": [
+          "id",
+          "accountId",
+          "fileName",
+          "status",
+          "createdAt",
+          "counts"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "accountId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ImportStatus"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "counts": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImportCounts"
+              }
+            ]
+          }
+        },
+        "description": "An import in the list. The counts are null until the file has been read."
+      },
+      "ImportedTransaction": {
+        "required": [
+          "id",
+          "date",
+          "description",
+          "amount",
+          "possibleDuplicateOf"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The transaction's ID.",
+            "format": "int64"
+          },
+          "date": {
+            "type": "string",
+            "description": "The date in the file.",
+            "format": "date"
+          },
+          "description": {
+            "type": "string",
+            "description": "Untrusted text from the file."
+          },
+          "amount": {
+            "type": "number",
+            "description": "Negative for money out.",
+            "format": "double"
+          },
+          "possibleDuplicateOf": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "A transaction the account already has that looks like the same one.",
+                "$ref": "#/components/schemas/DuplicateCandidate"
+              }
+            ]
           }
         }
       },
