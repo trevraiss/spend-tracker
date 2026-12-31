@@ -64,6 +64,27 @@ public sealed class FormatDetectorTests
             lines);
     }
 
+    /// <summary>Commonwealth Bank's layout, with made-up rows. Every value is quoted, and trailing zeros are missing.</summary>
+    [Fact]
+    public void CommonwealthBankFile()
+    {
+        var (detected, lines) = DetectAndRead("""
+            "Transaction Date","Description","Amount","Balance"
+            "12/11/2026","Example Books & Toys","-4","250.35"
+            "12/11/2026","Sample Bakery (Exampleville Plaza)","-18.6","254.35"
+            "11/11/2026","Salary Example Pty Ltd","1200","272.95"
+            """);
+        Assert.Equal((',', "d/M/yyyy"), (detected.Delimiter, detected.Format!.DateFormat));
+        Assert.Equal(new ColumnMap(0, detected.Format.Columns.Description, new SignedAmount(2), Balance: 3), detected.Format.Columns);
+        Assert.Equal(
+            [
+                new StatementTransaction(2, new DateOnly(2026, 11, 12), "Example Books & Toys", -4m, null, 250.35m, null),
+                new StatementTransaction(3, new DateOnly(2026, 11, 12), "Sample Bakery (Exampleville Plaza)", -18.6m, null, 254.35m, null),
+                new StatementTransaction(4, new DateOnly(2026, 11, 11), "Salary Example Pty Ltd", 1200m, null, 272.95m, null),
+            ],
+            lines);
+    }
+
     [Fact]
     public void SeparateMoneyOutAndMoneyInWithoutAHeader()
     {

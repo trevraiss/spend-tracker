@@ -11,6 +11,8 @@ export interface CspOrigins {
   readonly cognitoIdp: string;
   /** e.g. https://spend-tracker-dev-1a2b3c4d.auth.ap-southeast-2.amazoncognito.com (token endpoint). */
   readonly cognitoDomain: string;
+  /** The imports bucket, which the browser uploads bank files to. */
+  readonly imports: string;
 }
 
 export function appCsp(frontend: Frontend, origins: CspOrigins): string {
@@ -21,7 +23,7 @@ export function appCsp(frontend: Frontend, origins: CspOrigins): string {
     `style-src ${styleSrc}`,
     "img-src 'self'",
     "font-src 'self'",
-    `connect-src 'self' ${origins.cognitoIdp} ${origins.cognitoDomain}`,
+    `connect-src 'self' ${origins.cognitoIdp} ${origins.cognitoDomain} ${origins.imports}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

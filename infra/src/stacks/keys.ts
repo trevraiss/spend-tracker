@@ -21,7 +21,7 @@ export class KeysStack extends Stack {
 
     this.dataKey = new Key(this, 'DataKey', {
       alias: `alias/spend-tracker/${props.environment}/data`,
-      description: 'Spend Tracker data: Aurora storage and Secrets Manager secrets',
+      description: 'Spend Tracker data: Aurora storage, Secrets Manager secrets and uploaded bank files',
       enableKeyRotation: true,
       removalPolicy: RemovalPolicy.RETAIN,
     });

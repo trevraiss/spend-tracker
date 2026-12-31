@@ -13,6 +13,7 @@ public sealed class Sec1BrokenAuthorisationTests(ApiFactory factory) : IClassFix
     private static readonly Dictionary<string, string> Bodies = new(StringComparer.Ordinal)
     {
         ["POST /api/admin/accounts"] = AccountEndpointTests.ValidBody,
+        ["POST /api/admin/imports"] = """{"accountId":1,"fileName":"statement.csv"}""",
         ["PUT /api/admin/accounts/{id:long}"] = AccountEndpointTests.ValidBody.Replace("Everyday", "Renamed", StringComparison.Ordinal),
     };
 

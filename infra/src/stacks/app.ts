@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The stateless front of the system (solution design §2, §3.1, §7): the API Lambda and HTTP API, the Cognito app
-// client, the web bucket and the CloudFront distribution. They share a stack because they reference each other:
+// client, the web and imports buckets and the CloudFront distribution. They share a stack because they reference each other:
 // the app client registers CloudFront's URLs, CloudFront routes /api/* to the HTTP API, and the API's JWT
 // authorizer accepts only that app client.
 
-import { Aws, CfnOutput, Duration, RemovalPolicy, Stack, type StackProps, Token } from 'aws-cdk-lib';
+import { Aws, CfnOutput, Duration, Fn, RemovalPolicy, Stack, type StackProps, Token } from 'aws-cdk-lib';
 import { AccessLogFormat } from 'aws-cdk-lib/aws-apigateway';
 import { HttpApi, HttpMethod, HttpStage, LogGroupLogDestination } from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
@@ -41,7 +41,7 @@ import { PolicyDocument, PolicyStatement, Role, ServicePrincipal } from 'aws-cdk
 import type { IKey } from 'aws-cdk-lib/aws-kms';
 import { Architecture, Code, Function as LambdaFunction, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
-import { BlockPublicAccess, Bucket, BucketEncryption, ObjectOwnership } from 'aws-cdk-lib/aws-s3';
+import { BlockPublicAccess, Bucket, BucketEncryption, HttpMethods, ObjectOwnership } from 'aws-cdk-lib/aws-s3';
 import { BucketDeployment, Source } from 'aws-cdk-lib/aws-s3-deployment';
 import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import type { IDatabaseCluster, DatabaseSecret } from 'aws-cdk-lib/aws-rds';
@@ -86,6 +86,11 @@ export class AppStack extends Stack {
       removalPolicy: RemovalPolicy.DESTROY,
     });
 
+    // ---- Imports bucket name (SEC-6). It's fixed here, not generated, because the CSP and the bucket's CORS rule each
+    // need the other's address. The stack ID makes it unique without putting the account ID in a public header.
+    const suffix = Fn.select(0, Fn.split('-', Fn.select(2, Fn.split('/', Aws.STACK_ID))));
+    const importsBucketName = Fn.join('-', ['spend-tracker', config.environment, 'imports', suffix]);
+
     // ---- API Lambda: one role, scoped to exactly the resources it uses (§7.2, SEC-9).
     const apiLogs = new LogGroup(this, 'ApiFunctionLogs', {
       retention: RetentionDays.ONE_MONTH,
@@ -94,7 +99,7 @@ export class AppStack extends Stack {
     });
     const apiRole = new Role(this, 'ApiFunctionRole', {
       assumedBy: new ServicePrincipal('lambda.amazonaws.com'),
-      description: 'Spend Tracker API: Data API on one cluster, two secrets, its own log group',
+      description: 'Spend Tracker API: Data API on one cluster, two secrets, uploads to imports/, its own log group',
       inlinePolicies: {
         api: new PolicyDocument({
           statements: [
@@ -125,6 +130,12 @@ export class AppStack extends Stack {
               resources: [props.dataKey.keyArn],
               conditions: { StringEquals: { 'kms:ViaService': `secretsmanager.${Aws.REGION}.amazonaws.com` } },
             }),
+            new PolicyStatement({
+              sid: 'EncryptUploadsOnly',
+              actions: ['kms:GenerateDataKey'],
+              resources: [props.dataKey.keyArn],
+              conditions: { StringEquals: { 'kms:ViaService': `s3.${Aws.REGION}.amazonaws.com` } },
+            }),
           ],
         }),
       },
@@ -148,6 +159,8 @@ export class AppStack extends Stack {
         Database__SecretArn: props.appSecret.secretArn,
         Database__Name: databaseName,
         OriginVerify__SecretArn: originSecret.secretArn,
+        Imports__Bucket: importsBucketName,
+        Imports__KeyArn: props.dataKey.keyArn,
       },
     });
 
@@ -204,6 +217,7 @@ export class AppStack extends Stack {
     const cspOrigins = {
       cognitoIdp: `https://cognito-idp.${Aws.REGION}.amazonaws.com`,
       cognitoDomain: `https://${props.userPoolDomain.domainName}.auth.${Aws.REGION}.amazoncognito.com`,
+      imports: `https://${importsBucketName}.s3.${Aws.REGION}.amazonaws.com`,
     };
     const headersPolicy = (id: string, csp: string) =>
       new ResponseHeadersPolicy(this, id, {
@@ -269,6 +283,40 @@ export class AppStack extends Stack {
       enableIpv6: true,
     });
     this.distribution = distribution;
+
+    // ---- Imports bucket: the browser posts bank files to it with a form signed by the API (SEC-6).
+    const importsBucket = new Bucket(this, 'Imports', {
+      bucketName: importsBucketName,
+      blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
+      encryption: BucketEncryption.KMS,
+      encryptionKey: props.dataKey,
+      bucketKeyEnabled: true,
+      enforceSSL: true,
+      objectOwnership: ObjectOwnership.BUCKET_OWNER_ENFORCED,
+      versioned: true,
+      lifecycleRules: [
+        {
+          id: 'DeleteRawFiles',
+          expiration: Duration.days(config.rawFileRetentionDays),
+          noncurrentVersionExpiration: Duration.days(1),
+          abortIncompleteMultipartUploadAfter: Duration.days(1),
+        },
+      ],
+      cors: [
+        {
+          allowedMethods: [HttpMethods.POST],
+          allowedOrigins: [`https://${distribution.distributionDomainName}`, ...config.devServerOrigins],
+          allowedHeaders: [],
+          maxAge: 3600,
+        },
+      ],
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+
+    // The API signs upload forms and never touches a file itself. S3 checks each upload against this role.
+    apiRole.addToPolicy(
+      new PolicyStatement({ sid: 'SignUploads', actions: ['s3:PutObject'], resources: [importsBucket.arnForObjects('imports/*')] }),
+    );
 
     // ---- Cognito app client: public SPA client, code flow with PKCE only (SEC-8).
     const siteOrigin = (path: string) => `https://${distribution.distributionDomainName}${path}`;
@@ -336,7 +384,7 @@ export class AppStack extends Stack {
     new CfnOutput(this, 'ApiUrl', { value: `https://${this.httpApi.apiId}.execute-api.${Aws.REGION}.amazonaws.com/` });
     new CfnOutput(this, 'SiteUrl', { value: `https://${distribution.distributionDomainName}/` });
 
-    this.addSuppressions(webBucket, distribution, originSecret);
+    this.addSuppressions(webBucket, importsBucket, distribution, originSecret);
     if (healthRoute === undefined) throw new Error('health route missing');
     suppress(healthRoute, [
       {
@@ -348,6 +396,10 @@ export class AppStack extends Stack {
       {
         id: 'AwsSolutions-IAM5[Resource::<ApiFunctionLogs0D7A2434.Arn>:log-stream:*]',
         reason: 'Lambda creates its own log stream names at runtime; the wildcard is limited to streams inside this function\'s own log group.',
+      },
+      {
+        id: 'AwsSolutions-IAM5[Resource::<ImportsC5EA4F6F.Arn>/imports/*]',
+        reason: 'Each import has its own key under imports/. The API signs a form for one exact key, and that signature is what an upload is checked against.',
       },
     ]);
     this.suppressBucketDeploymentFindings();
@@ -391,11 +443,17 @@ export class AppStack extends Stack {
     ]);
   }
 
-  private addSuppressions(webBucket: Bucket, distribution: Distribution, originSecret: Secret): void {
+  private addSuppressions(webBucket: Bucket, importsBucket: Bucket, distribution: Distribution, originSecret: Secret): void {
     suppress(webBucket, [
       {
         id: 'AwsSolutions-S1',
         reason: 'Holds only the public web bundles, replaced on every deploy. Requests are already visible in CloudFront metrics; access logs would add cost and nothing to investigate.',
+      },
+    ]);
+    suppress(importsBucket, [
+      {
+        id: 'AwsSolutions-S1',
+        reason: 'Every upload starts with an API call that is in the audit log, and only this app\'s roles can read files. Server access logs need another bucket to protect and expire.',
       },
     ]);
     suppress(distribution, [

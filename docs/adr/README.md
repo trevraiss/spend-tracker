@@ -35,3 +35,4 @@ Each ADR explains one significant decision: the context, what we decided, the al
 | 20 | [Permissions boundaries on every role, with a narrow one for the app](0020-permissions-boundaries.md) | Accepted |
 | 21 | [Build artifacts carry no config; settings arrive at deploy time](0021-config-free-artifacts.md) | Accepted |
 | 22 | [Deployers deploy only tagged, attested releases](0022-deployers-deploy-releases-only.md) | Accepted |
+| 23 | [File uploads of any size go straight from the browser to S3](0023-file-uploads-direct-to-s3.md) | Accepted |

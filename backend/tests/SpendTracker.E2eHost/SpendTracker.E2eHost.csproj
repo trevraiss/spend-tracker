@@ -13,6 +13,7 @@
   <ItemGroup>
     <Compile Include="..\SpendTracker.SecurityTests\TestSupport\FakeApiGatewayAuthorizer.cs" LinkBase="TestSupport" />
     <Compile Include="..\SpendTracker.SecurityTests\TestSupport\InMemoryAccountStore.cs" LinkBase="TestSupport" />
+    <Compile Include="..\SpendTracker.SecurityTests\TestSupport\InMemoryImports.cs" LinkBase="TestSupport" />
     <Compile Include="..\SpendTracker.SecurityTests\TestSupport\TestUsers.cs" LinkBase="TestSupport" />
   </ItemGroup>
 </Project>

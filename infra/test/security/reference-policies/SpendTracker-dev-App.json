@@ -1,5 +1,52 @@
 [
   {
+    "id": "ApiFunctionRoleDefaultPolicyF7D07E66",
+    "resourceType": "AWS::IAM::Policy",
+    "policyType": {
+      "kind": "identity"
+    },
+    "document": {
+      "Statement": [
+        {
+          "Action": "s3:PutObject",
+          "Effect": "Allow",
+          "Resource": {
+            "Fn::Join": [
+              "",
+              [
+                {
+                  "Fn::GetAtt": [
+                    "ImportsC5EA4F6F",
+                    "Arn"
+                  ]
+                },
+                "/imports/*"
+              ]
+            ]
+          },
+          "Sid": "SignUploads"
+        }
+      ],
+      "Version": "2012-10-17"
+    }
+  },
+  {
+    "id": "ApiFunctionRoleDefaultPolicyF7D07E66/attachments",
+    "resourceType": "AWS::IAM::Policy",
+    "policyType": {
+      "kind": "other"
+    },
+    "document": {
+      "Roles": [
+        {
+          "Ref": "ApiFunctionRoleF04A0202"
+        }
+      ],
+      "Users": null,
+      "Groups": null
+    }
+  },
+  {
     "id": "ApiFunctionRoleF04A0202/attachments",
     "resourceType": "AWS::IAM::Role",
     "policyType": {
@@ -121,6 +168,30 @@
             "Fn::ImportValue": "SpendTracker-dev-Keys:ExportsOutputFnGetAttDataKey17AFBB84ArnCE2A1BC6"
           },
           "Sid": "DecryptSecretsOnly"
+        },
+        {
+          "Action": "kms:GenerateDataKey",
+          "Condition": {
+            "StringEquals": {
+              "kms:ViaService": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "s3.",
+                    {
+                      "Ref": "AWS::Region"
+                    },
+                    ".amazonaws.com"
+                  ]
+                ]
+              }
+            }
+          },
+          "Effect": "Allow",
+          "Resource": {
+            "Fn::ImportValue": "SpendTracker-dev-Keys:ExportsOutputFnGetAttDataKey17AFBB84ArnCE2A1BC6"
+          },
+          "Sid": "EncryptUploadsOnly"
         }
       ],
       "Version": "2012-10-17"
@@ -371,6 +442,53 @@
           ]
         ]
       }
+    }
+  },
+  {
+    "id": "ImportsPolicy1C9EEA60",
+    "resourceType": "AWS::S3::BucketPolicy",
+    "policyType": {
+      "kind": "resource",
+      "validateAs": "AWS::S3::Bucket"
+    },
+    "document": {
+      "Statement": [
+        {
+          "Action": "s3:*",
+          "Condition": {
+            "Bool": {
+              "aws:SecureTransport": "false"
+            }
+          },
+          "Effect": "Deny",
+          "Principal": {
+            "AWS": "*"
+          },
+          "Resource": [
+            {
+              "Fn::GetAtt": [
+                "ImportsC5EA4F6F",
+                "Arn"
+              ]
+            },
+            {
+              "Fn::Join": [
+                "",
+                [
+                  {
+                    "Fn::GetAtt": [
+                      "ImportsC5EA4F6F",
+                      "Arn"
+                    ]
+                  },
+                  "/*"
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "Version": "2012-10-17"
     }
   },
   {

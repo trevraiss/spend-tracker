@@ -316,6 +316,51 @@
           }
         ]
       }
+    },
+    "/api/admin/imports": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "startImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cognito": [ ]
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -528,6 +573,46 @@
           }
         },
         "description": "Everything an admin can set on an account. An update replaces all of it."
+      },
+      "StartImportRequest": {
+        "required": [
+          "accountId",
+          "fileName"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fileName": {
+            "type": "string"
+          }
+        }
+      },
+      "StartImportResponse": {
+        "required": [
+          "id",
+          "uploadUrl",
+          "uploadFields"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uploadUrl": {
+            "type": "string"
+          },
+          "uploadFields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "The new import, and the form to upload its file with. Post the fields first and the file last, within five minutes."
       },
       "UserSummary": {
         "required": [

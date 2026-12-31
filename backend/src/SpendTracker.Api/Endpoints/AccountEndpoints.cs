@@ -54,7 +54,7 @@ internal static class AccountEndpoints
 
     private static async Task<Ok<AccountResponse[]>> List(ClaimsPrincipal user, [FromServices] IAccountStore accounts, CancellationToken cancellationToken)
     {
-        var all = await accounts.ListAsync(UserId(user), user.IsInRole(Roles.Admin), cancellationToken).ConfigureAwait(false);
+        var all = await accounts.ListAsync(user.UserId(), user.IsInRole(Roles.Admin), cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok(all.Select(ToResponse).ToArray());
     }
 
@@ -68,7 +68,7 @@ internal static class AccountEndpoints
 
         try
         {
-            return TypedResults.Ok(ToResponse(await accounts.CreateAsync(details, UserId(user), cancellationToken).ConfigureAwait(false)));
+            return TypedResults.Ok(ToResponse(await accounts.CreateAsync(details, user.UserId(), cancellationToken).ConfigureAwait(false)));
         }
         catch (SqlDuplicateKeyException)
         {
@@ -86,7 +86,7 @@ internal static class AccountEndpoints
 
         try
         {
-            var updated = await accounts.UpdateAsync(id, details, UserId(user), cancellationToken).ConfigureAwait(false);
+            var updated = await accounts.UpdateAsync(id, details, user.UserId(), cancellationToken).ConfigureAwait(false);
             return updated is null ? TypedResults.NotFound() : TypedResults.Ok(ToResponse(updated));
         }
         catch (SqlDuplicateKeyException)
@@ -106,7 +106,7 @@ internal static class AccountEndpoints
     private static async Task<Results<Ok<AccountResponse>, NotFound>> SetArchived(
         long id, bool archived, ClaimsPrincipal user, IAccountStore accounts, CancellationToken cancellationToken)
     {
-        var account = await accounts.SetArchivedAsync(id, archived, UserId(user), cancellationToken).ConfigureAwait(false);
+        var account = await accounts.SetArchivedAsync(id, archived, user.UserId(), cancellationToken).ConfigureAwait(false);
         return account is null ? TypedResults.NotFound() : TypedResults.Ok(ToResponse(account));
     }
 
@@ -182,7 +182,4 @@ internal static class AccountEndpoints
         account.Details.OpeningBalance?.Amount,
         account.Details.OpeningBalance?.Date,
         account.Archived);
-
-    private static long UserId(ClaimsPrincipal user) =>
-        long.Parse(user.FindFirstValue(SpendTrackerClaims.UserId)!, CultureInfo.InvariantCulture);
 }
