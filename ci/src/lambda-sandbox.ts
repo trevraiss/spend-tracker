@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Runs a Lambda binary the way Lambda does, for the AOT smoke tests (smoke-api.ts, smoke-migrator.ts).
+// Runs a Lambda binary the way Lambda does, for the AOT smoke tests (smoke-api.ts, smoke-migrator.ts, smoke-importer.ts).
 //
 // With --lambda-image the binary runs inside Lambda's own OS image (needs Docker on arm64), which is what the build
 // uses: a binary can run on the build machine and still not load on Lambda, whose system libraries are older.
@@ -26,7 +26,10 @@ export interface ServiceRequest {
 
 export interface ServiceAnswer {
   readonly status: number;
-  readonly body: unknown;
+  /** Sent as JSON. */
+  readonly body?: unknown;
+  /** Sent as it is, instead of a body. */
+  readonly text?: string;
   readonly headers?: Record<string, string>;
 }
 
@@ -49,9 +52,9 @@ async function readBody(request: IncomingMessage): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-const answer = (response: ServerResponse, { status, body, headers }: ServiceAnswer) => {
+const answer = (response: ServerResponse, { status, body, text, headers }: ServiceAnswer) => {
   response.writeHead(status, { 'content-type': 'application/json', ...headers });
-  response.end(JSON.stringify(body));
+  response.end(text ?? JSON.stringify(body));
 };
 
 const runtimeApi = '/2018-06-01/runtime';

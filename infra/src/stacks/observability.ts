@@ -22,6 +22,7 @@ export interface ObservabilityStackProps extends StackProps {
   readonly config: DeployConfig;
   readonly logsKey: IKey;
   readonly apiFunction: IFunction;
+  readonly importerFunction: IFunction;
   readonly httpApi: HttpApi;
 }
 
@@ -59,6 +60,15 @@ export class ObservabilityStack extends Stack {
     new Alarm(this, 'ApiThrottled', {
       alarmDescription: 'The API Lambda was throttled: possible abuse or a runaway client.',
       metric: props.apiFunction.metricThrottles({ period: fiveMinutes }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: TreatMissingData.NOT_BREACHING,
+    }).addAlarmAction(notify);
+
+    new Alarm(this, 'ImporterErrors', {
+      alarmDescription: 'The importer failed to read a bank file. It is retried twice.',
+      metric: props.importerFunction.metricErrors({ period: fiveMinutes }),
       threshold: 1,
       evaluationPeriods: 1,
       comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,

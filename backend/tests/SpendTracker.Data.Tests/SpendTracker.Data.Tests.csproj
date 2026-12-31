@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\SpendTracker.Data\SpendTracker.Data.csproj" />
+    <ProjectReference Include="..\..\src\SpendTracker.Importer\SpendTracker.Importer.csproj" />
     <ProjectReference Include="..\..\src\SpendTracker.Migrator\SpendTracker.Migrator.csproj" />
   </ItemGroup>
 </Project>

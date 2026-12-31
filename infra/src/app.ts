@@ -8,7 +8,7 @@
 //   Data (stateful)      Aurora Serverless v2, Data API, database secrets
 //   Auth (stateful)      Cognito user pool, groups, managed login domain, first admin
 //   Migrations           migrator Lambda: schema, the API's database login, the first admin's row
-//   App                  API Lambda, HTTP API, app client, web bucket, CloudFront
+//   App                  API Lambda, HTTP API, importer, app client, web and imports buckets, CloudFront
 //   Observability        alarms, budget, CloudTrail
 
 import { readFileSync } from 'node:fs';
@@ -109,6 +109,7 @@ export function buildApp(options: BuildOptions = {}): SpendTrackerApp {
     config,
     logsKey: keys.logsKey,
     apiFunction: appStack.apiFunction,
+    importerFunction: appStack.importerFunction,
     httpApi: appStack.httpApi,
   });
 

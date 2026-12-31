@@ -3,6 +3,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { lambdaEnvironment } from '../../../ci/src/smoke-api.ts';
+import { importerEnvironment } from '../../../ci/src/smoke-importer.ts';
 import { migratorEnvironment } from '../../../ci/src/smoke-migrator.ts';
 import { asArray, identityStatements, synth, type Json, type Synth } from './synth.ts';
 
@@ -54,16 +55,19 @@ describe('SEC-9: least privilege', () => {
     }
   });
 
-  it('lets only the API and migrator roles read secrets, and only the migrator the database admin secret', () => {
+  it('lets only the API, importer and migrator roles read secrets, and only the migrator the database admin secret', () => {
     const readers = identityStatements(s).filter(
       ({ statement }) => statement.Effect === 'Allow' && asArray(statement.Action).includes('secretsmanager:GetSecretValue'),
     );
-    expect(readers).toHaveLength(2);
+    expect(readers).toHaveLength(3);
     const resourcesOf = (role: RegExp) => JSON.stringify(readers.find((r) => role.test(r.where))?.statement.Resource);
     const api = resourcesOf(/^app\/ApiFunctionRole/);
     expect(api).toContain('AppUser');
     expect(api).toContain('OriginVerify');
     expect(api).not.toContain('ClusterSecret');
+    const importer = resourcesOf(/^app\/ImporterRole/);
+    expect(importer).toContain('AppUser');
+    expect(importer).not.toMatch(/OriginVerify|ClusterSecret/);
     const migrator = resourcesOf(/^migrations\/MigratorRole/);
     expect(migrator).toContain('AppUser');
     expect(migrator).toContain('ClusterSecret');
@@ -134,6 +138,7 @@ describe('SEC-9: least privilege', () => {
 describe('SEC-2d: API Lambda invocation', () => {
   it.each([
     ['API', 'app/ApiFunction', lambdaEnvironment],
+    ['importer', 'app/ImporterFunction', importerEnvironment],
     ['migrator', 'migrations/Migrator', migratorEnvironment],
   ])('gives the %s exactly the settings the build smoke test starts it with', (_name, prefix, tested) => {
     const [, fn] = s.resources('AWS::Lambda::Function').find(([where]) => where.startsWith(prefix)) ?? [];
@@ -141,14 +146,26 @@ describe('SEC-2d: API Lambda invocation', () => {
     expect(Object.keys(variables).sort()).toEqual(Object.keys(tested).sort());
   });
 
-  it('can be invoked only by API Gateway, from this HTTP API', () => {
-    const permissions = s.templates.app.findResources('AWS::Lambda::Permission');
-    const entries = Object.values(permissions).map((p) => (p as Json)['Properties'] as Json);
+  it.each([
+    ['API', 'ApiFunction', 'apigateway.amazonaws.com', 'HttpApi'],
+    ['importer', 'ImporterFunction', 'events.amazonaws.com', 'ImporterFileArrived'],
+  ])('lets one AWS service invoke the %s, from one source', (_name, target, service, source) => {
+    const permissions = Object.values(s.templates.app.findResources('AWS::Lambda::Permission')).map((p) => (p as Json)['Properties'] as Json);
+    const entries = permissions.filter((p) => JSON.stringify(p['FunctionName']).includes(`"${target}`));
     expect(entries.length).toBeGreaterThan(0);
     for (const permission of entries) {
-      expect(permission['Principal']).toBe('apigateway.amazonaws.com');
-      expect(JSON.stringify(permission['SourceArn'])).toContain('HttpApi');
+      expect(permission['Principal']).toBe(service);
+      expect(JSON.stringify(permission['SourceArn'])).toContain(source);
     }
+    expect(permissions.every((p) => /"(ApiFunction|ImporterFunction)/.test(JSON.stringify(p['FunctionName'])))).toBe(true);
+  });
+
+  it('lets only the API role invoke a function, and only the importer', () => {
+    const [grant, ...others] = identityStatements(s).filter(({ statement }) => (asArray(statement.Action) as string[]).some((a) => a.startsWith('lambda:')));
+    expect(others).toEqual([]);
+    expect(grant?.where).toMatch(/^app\/ApiFunctionRole/);
+    expect(grant?.statement.Action).toBe('lambda:InvokeFunction');
+    expect(JSON.stringify(grant?.statement.Resource)).toMatch(/^\{"Fn::GetAtt":\["ImporterFunction[0-9A-F]+","Arn"\]\}$/);
   });
 
   it('has no function URL', () => {

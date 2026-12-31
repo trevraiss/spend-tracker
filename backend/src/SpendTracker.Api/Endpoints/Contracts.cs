@@ -3,6 +3,7 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using SpendTracker.Data.Importing;
 
 namespace SpendTracker.Api.Endpoints;
 
@@ -40,4 +41,9 @@ internal static class AboutResponseFactory
 [JsonSerializable(typeof(SaveAccountRequest))]
 [JsonSerializable(typeof(StartImportRequest))]
 [JsonSerializable(typeof(StartImportResponse))]
+[JsonSerializable(typeof(ImportSummary[]))]
+[JsonSerializable(typeof(ImportResponse))]
+[JsonSerializable(typeof(ImportedTransaction[]))]
+[JsonSerializable(typeof(ImportFormatDocument))]
+[JsonSerializable(typeof(CommitImportRequest))]
 internal sealed partial class ApiJsonContext : JsonSerializerContext;

@@ -47,6 +47,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<IAccountStore, InMemoryAccountStore>();
             services.Replace(ServiceDescriptor.Singleton<IImportStore, InMemoryImportStore>());
             services.Replace(ServiceDescriptor.Singleton<IImportUploads, FakeImportUploads>());
+            services.Replace(ServiceDescriptor.Singleton<IImporterStarter, FakeImporterStarter>());
             services.RemoveAll<IUserDirectory>();
             services.AddSingleton<IUserDirectory>(TestUsers.Directory);
             services.AddSingleton<IStartupFilter, FakeApiGatewayAuthorizer>();

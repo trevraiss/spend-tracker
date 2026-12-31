@@ -35,7 +35,7 @@ flowchart LR
     L[C# Lambdas<br/>.NET 10, Native AOT]
     S3I[(S3: imports<br/>SSE-KMS)]
     EB[EventBridge]
-    SFN[Step Functions<br/>import workflow]
+    SFN[Importer Lambda<br/>reads bank files]
     BR[Amazon Bedrock<br/>Claude Haiku-class]
     FX[FX rates workflow<br/>daily schedule]
     DAPI[RDS Data API]
@@ -59,7 +59,7 @@ flowchart LR
   L -->|presigned POST| S3I
   B -->|upload CSV| S3I
   S3I -->|ObjectCreated| EB --> SFN
-  SFN --> L
+  SFN --> DAPI
   SFN --> BR
   FX --> ECB
   FX --> DAPI
@@ -70,7 +70,7 @@ flowchart LR
 - **Web app.** Browser → CloudFront (geo-restricted) → private S3 bucket through Origin Access Control. Each frontend is served from its own path prefix (`/react/`, `/angular/`), and `/` redirects to the deployer's default (§3.1).
 - **API.** Browser → CloudFront `/api/*` → API Gateway HTTP API. A **JWT authorizer** checks the Cognito access token. CloudFront also adds a secret origin header, which the Lambda checks, so requests that skip CloudFront are rejected.
 - **Data.** Lambda → RDS Data API (HTTPS, authorised by IAM plus a Secrets Manager secret) → Aurora.
-- **Imports.** Browser → presigned S3 POST → S3 → EventBridge → Step Functions workflow (§5).
+- **Imports.** Browser → presigned S3 POST → S3 → EventBridge → importer Lambda (§5, [ADR-0024](adr/0024-one-background-importer.md)).
 
 ## 3. Components
 
@@ -83,7 +83,7 @@ flowchart LR
 | Auth | Cognito user pool (Essentials tier) with managed login | `AllowAdminCreateUserOnly`, MFA **required** (TOTP), 14+ character passwords, short-lived access tokens (15 min), refresh tokens with configurable validity, token revocation enabled. Groups: `admin`, `member`. |
 | API | API Gateway **HTTP API** with a JWT authorizer | Throttling (e.g. 20 rps burst for the household). Admin-only routes are enforced inside the Lambda, using the role stored in the `users` table, not token claims ([ADR-0011](adr/0011-deny-by-default-authorisation.md)). |
 | Compute | Lambda, **C# on .NET 10 (LTS)**, arm64, compiled with **Native AOT** (`provided.al2023` runtime) | One **API function** running ASP.NET Core Minimal APIs through `Amazon.Lambda.AspNetCoreServer.Hosting`, plus small single-purpose handlers for the pipeline and FX steps (`Amazon.Lambda.RuntimeSupport`). **Not in a VPC**, so there are no ENI cold starts and no NAT. Details in §3.2. |
-| Workflows | Step Functions (Standard) | The import pipeline and the FX rate refresh. Gives retries, visibility and Bedrock integration. |
+| Workflows | EventBridge and Lambda; Step Functions later | One importer function reads bank files ([ADR-0024](adr/0024-one-background-importer.md)). Step Functions comes back into question with the AI stage (M4). |
 | Database | **Aurora MySQL 3.x Serverless v2**, min 0 ACU (auto-pause), max 2 ACU | Single writer, no readers. Isolated subnets in 2 AZs. Storage encrypted with a CMK. Deletion protection on. Data API enabled. |
 | DB access | **RDS Data API** via `AWSSDK.RDSDataService`, behind a thin `ISqlExecutor` abstraction with hand-written, parameterised SQL in repository classes | Two DB users: the cluster admin, used only by the migrator at deploy, and `app` (DML on the app schema only). Each has its own Secrets Manager secret. There's no EF Core provider for the Data API, so we don't use an ORM. |
 | Object storage | S3 | `web` bucket (private, OAC) and `imports` bucket (SSE-KMS with bucket key, Block Public Access, TLS-only policy, versioning, lifecycle expiry after `rawFileRetentionDays`). |
@@ -168,18 +168,15 @@ users            (id PK, cognito_sub UNIQUE, email, display_name, role ENUM('adm
 accounts         (id PK, name UNIQUE, institution, type ENUM('transaction','savings','credit','other'),
                   currency CHAR(3), opening_balance, opening_balance_date,
                   visibility ENUM('shared','private') DEFAULT 'shared',   -- private: v1.x
-                  owner_user_id FK users NULL, default_import_profile_id FK NULL,
+                  owner_user_id FK users NULL, import_format JSON NULL,   -- the import profile that worked last
                   archived_at NULL, created_at)
 
-import_profiles  (id PK, name, delimiter, encoding, quote_char, has_header, skip_rows,
-                  date_format, decimal_separator, thousands_separator,
-                  amount_mode ENUM('signed','debit_credit','amount_indicator'),
-                  invert_sign BOOL, column_map JSON, created_at, updated_at)
-
-import_batches   (id PK, account_id FK, profile_id FK NULL, file_sha256, original_filename,
+import_batches   (id PK, account_id FK, original_filename, file_version, file_sha256,
+                  format JSON NULL, detected JSON NULL,      -- how it was read; what the file looks like
                   status ENUM('awaiting_upload','awaiting_format','reading','ready_for_review',
                               'committed','rolled_back','failed','cancelled'),
-                  rows_total, rows_staged, rows_duplicate, rows_invalid, error_report JSON,
+                  rows_total, rows_staged, rows_duplicate, rows_possible_duplicate, rows_invalid,
+                  error_report JSON,
                   created_by FK users, created_at, committed_at, rolled_back_at)
 
 transactions     (id PK, account_id FK, import_batch_id FK,
@@ -222,7 +219,8 @@ schema_migrations(version PK, name, checksum, applied_at)   -- checksum: a chang
 **Notes**
 - Columns arrive with the features that use them, so the migrations may not have all of these yet.
 - **One unfinished import per account.** Starting another is refused, unless the first is still waiting for its file. That one is cancelled and replaced, so a failed upload can be tried again. The account's row is locked while this is checked.
-- **Dedupe hash.** `sha256(account_id | posted_date | amount | description_norm | n)`, where `n` is the position of that row among identical rows in the same file. Two genuine identical coffees on the same day are both kept, and re-importing an overlapping file doesn't create duplicates.
+- **Dedupe hash.** `sha256(account_id | posted_date | amount | description_norm | n)`, where `n` is the position of that row among identical rows in the same file. Two genuine identical coffees on the same day are both kept, and re-importing an overlapping file doesn't create duplicates. An overlapping file that was skipped this way isn't remembered: if the earlier import is undone, the later file has to be imported again to bring those rows back.
+- **Currency.** An account's currency can't change while it has transactions, or an import that has been read.
 - **Converting to base currency.** `amount_base = amount × (rate_per_eur[base] / rate_per_eur[currency])` for the most recent `rate_date ≤ posted_date`. Manual rates take precedence over ECB rates. EUR has an implied rate of 1.
 - **Reports** are SQL aggregates over committed transactions, grouped by month and category. Indexes cover these queries. At household scale (≤ 200k rows), we don't need summary tables in v1.
 - **Visibility.** Every query goes through a repository-layer `visibleAccounts(user)` filter. In v1 it returns all accounts, so private accounts can be added later without touching individual queries.
@@ -234,8 +232,8 @@ sequenceDiagram
   participant U as Admin (browser)
   participant API as API Lambda (C#)
   participant S3 as S3 imports
-  participant SF as Step Functions
-  participant P as Pipeline Lambdas (C#)
+  participant SF as Step Functions (M4)
+  participant P as Importer Lambda (C#)
   participant BR as Bedrock
   participant DB as Aurora (Data API)
 
@@ -243,11 +241,15 @@ sequenceDiagram
   API->>DB: insert import_batch (awaiting_upload)
   API-->>U: presigned POST (10 MB cap, 5 min)
   U->>S3: upload CSV
-  S3-)SF: ObjectCreated via EventBridge
-  SF->>P: Parse & stage
+  S3-)P: ObjectCreated via EventBridge
   P->>S3: read file
+  opt no remembered format, or it does not fit
+    P->>DB: suggested format (awaiting_format)
+    U->>API: PUT /admin/imports/{id}/format
+    API-)P: read it with this format
+  end
   P->>DB: insert staged rows, dedupe, flag near-dups
-  SF->>P: Rules + fuzzy match
+  P->>P: Rules + fuzzy match (M3)
   P->>DB: write matched / suggested
   P->>S3: write unresolved chunks (JSON)
   alt AI enabled and unresolved > 0
@@ -255,19 +257,19 @@ sequenceDiagram
     SF->>P: Apply AI suggestions
     P->>DB: write suggested (source=ai)
   end
-  SF->>P: Detect transfers / refunds
-  SF->>DB: batch → ready_for_review
-  U->>API: GET /imports/{id}/review
+  P->>P: Detect transfers / refunds (M3)
+  P->>DB: batch → ready_for_review
+  U->>API: GET /admin/imports/{id} and /transactions
   U->>API: confirm / correct / create rules
-  U->>API: POST /imports/{id}/commit
+  U->>API: POST /admin/imports/{id}/commit
   API->>DB: staged → committed, compute amount_base
 ```
 
 ### Choosing the format
-The file is uploaded before its format is chosen, so the app can suggest one from the file itself. If the account has a default import profile, that is used. Otherwise the batch waits in `awaiting_format` until an admin confirms or corrects the suggestion, which is then saved as the account's default profile.
+The file is uploaded before its format is chosen, so the app can suggest one from the file itself. If the account has a remembered format and it reads at least one row, that is used. Otherwise the batch waits in `awaiting_format` until an admin confirms or corrects the suggestion. They can also choose another format while reviewing, which reads the file again. The format is remembered for the account when the import is committed, because only then has someone checked the result.
 
 ### Stages
-1. **Parse and stage.** The workflow takes the batch ID from the S3 key, loads the batch, and goes ahead only if the batch is in `awaiting_upload` state and the key is **exactly the one the API signs for that batch** (`imports/{batchId}/source.csv`). Any other object is deleted and ignored, and the event is logged (SEC-6). Apply the import profile: encoding, delimiter, decimal separator and date format. Validate each row. Work out the dedupe hash. Skip exact duplicates. Flag near-duplicates (same account and amount, ±3 days, description similarity ≥ 0.8). Insert the staged rows in batches of 500 per Data API call.
+1. **Parse and stage.** The importer takes the batch ID from the S3 key, loads the batch, and goes ahead only if the batch is in `awaiting_upload` state and the key is **exactly the one the API signs for that batch** (`imports/{batchId}/source.csv`). The first version that arrives is the only one read. Any other is deleted, and that is logged (SEC-6). Apply the import profile: encoding, delimiter, decimal separator and date format. Validate each row. Work out the dedupe hash. Skip exact duplicates. Flag near-duplicates (same account and amount, ±3 days, description similarity ≥ 0.8). A saved transaction that is itself in the file isn't another row's near-duplicate, so regular purchases in overlapping files aren't flagged. Insert the staged rows in batches of up to 500 per Data API call, all in one transaction. On commit, the admin can leave out near-duplicates.
 2. **Exact rules.** Load all rules, which is a small set. Evaluate them in priority order against `description_norm` plus the account, direction and amount filters.
 3. **Fuzzy match.** Build an in-memory index of confirmed transactions, keyed by `description_norm` and grouped by category. Score candidates using **token-set similarity (trigram Jaccard) blended with Jaro-Winkler**. Take the best category, and use a confidence that reflects both how strong the match is and how consistent that category is across the matches. Thresholds come from `settings`.
 4. **AI (optional).** Write the unresolved transactions to S3 in chunks of 50. A **Distributed Map** state runs `bedrock:InvokeModel` for each chunk (max concurrency 2). The prompt contains the category tree (id and name) and, for each transaction, `{ref, description_norm, amount, currency, direction, date}`. The model returns `{ref, category_id, confidence}` as JSON, which is checked against a schema. Anything invalid or low-confidence becomes `unknown`.
@@ -286,12 +288,12 @@ The file is uploaded before its format is chosen, so the app can suggest one fro
 5. **Transfers and refunds.** Match candidate transfer pairs across accounts. Mark credits that match expense rules as refunds.
 6. **Review and commit** happen in the UI, through the API. On commit, the base-currency amounts are calculated, the batch is committed, and an audit entry is written.
 
-**Batch failure.** Any failed state sets the batch to `failed` with an error report. The staged rows are deleted, and the user can retry.
+**Batch failure.** A file that can't be read at all sets the batch to `failed` with the reason. Unexpected errors save nothing: Lambda tries twice more, an alarm is raised, and the admin can cancel the batch ([ADR-0024](adr/0024-one-background-importer.md)).
 
 **AI cost.** About 150 input tokens per transaction plus the category list, sent once per chunk. Importing 500 rows of which about 30% are unresolved costs well under US$0.01 with a Haiku-class model. A 20k-row history load costs under ~US$0.50.
 
-### Normalising descriptions (defaults, configurable)
-Convert to upper case and NFKC-normalise. Remove card masks (`\d{4}[X*]{4,}\d{4}` and similar), digit runs of 5 or more, dates and times, `REF:`/`RRN:` tokens, and trailing location and country codes. Collapse whitespace. Keep the raw description for display.
+### Normalising descriptions
+Convert to upper case. Remove card masks (`\d{4}[X*]{4,}\d{4}` and similar), digit runs of 5 or more, dates and times, and `REF:`/`RRN:` tokens. Collapse whitespace. Keep the raw description for display. Location and country codes stay, because guessing at them could merge different shops. These rules feed the dedupe hash, so changing them means working out every stored hash again.
 
 ## 6. FX rates workflow
 - **EventBridge Scheduler** runs every day at 17:00 CET, after ECB publishes.
@@ -334,10 +336,9 @@ Convert to upper case and NFKC-normalise. Remove card masks (`\d{4}[X*]{4,}\d{4}
 
 ### 7.2 IAM
 - One execution role per Lambda, scoped to the exact Data API cluster ARN, the secret ARN, bucket prefixes and KMS keys.
-- Only the API Lambda that issues presigned URLs can write to `imports/`. Pipeline Lambdas can only read it.
-- The Step Functions role can invoke the pipeline Lambdas and the one configured Bedrock model ARN.
+- Only the API Lambda that issues presigned URLs can write to `imports/`. The importer can only read and delete exact versions there.
 - The migration custom resource is the only principal that can read the cluster admin's secret.
-- The API Lambda's resource-based policy lets only `apigateway.amazonaws.com` invoke it, with `SourceArn` set to this API. Pipeline Lambdas can only be invoked by the import state machine.
+- The API Lambda's resource-based policy lets only `apigateway.amazonaws.com` invoke it, with `SourceArn` set to this API. The importer can be started only by its EventBridge rule and by the API's role.
 - **Deploy pipeline least privilege (G4):**
   - **Two boundaries** ([ADR-0020](adr/0020-permissions-boundaries.md)):
     - `SpendTrackerBoundary`, on every role the app creates (the CDK app applies it per stack). It allows only the service actions the app's Lambdas and state machines use, and denies `iam:*`, `sts:AssumeRole`, `organizations:*`, `account:*`, `sso:*` and `identitystore:*`.
@@ -451,7 +452,7 @@ spend-tracker/
 3. **Frontends.** Generate the TypeScript client, then lint (security rules on), type-check and unit-test both apps.
 4. **Infrastructure.** `cdk synth`, CDK security assertions, cdk-nag, the reference-policy snapshot check, cfn-lint and cfn-guard on `aws-setup.yaml`, and config schema tests. No AWS credentials: IAM Access Analyzer runs in the deploy job instead (§7.2).
 5. **Static analysis and supply chain.** CodeQL (C# and TypeScript), dependency audits for both ecosystems, and SBOMs. High or critical findings block the merge.
-6. **Build deployable artifacts (on `main` and tags only, `build.yml`).** Build the Native AOT binaries for the API and the database migrator (`api/bootstrap` and `migrator/bootstrap`, on the Ubuntu 22.04 arm64 runner, because a binary linked on 24.04 needs a newer glibc than Lambda has) and smoke-test both inside Lambda's own OS image, with stand-ins for the Lambda runtime API and the AWS services they call. The migrator must set up a database that is still waking and report success to CloudFormation. The API must start and answer `/api/health` through the origin check, refuse requests without the origin secret, and deny anonymous and unknown routes. Build both web bundles (with only the version, commit SHA and source URL baked in). **No caches**, a clean `npm ci` and a locked NuGet restore. Generate CycloneDX SBOMs (`npm sbom` and the CycloneDX .NET tool). Run the artifact leak scan (SEC-18a). Write `SHA256SUMS`, attest every file in it with `actions/attest-build-provenance`, and upload everything as one workflow artifact with 7-day retention. The artifacts contain **no environment config**. `cdk synth` runs inside each deploy job from the attested commit, and the cloud assembly is never uploaded.
+6. **Build deployable artifacts (on `main` and tags only, `build.yml`).** Build the Native AOT binaries for the API, the importer and the database migrator (`api/bootstrap`, `importer/bootstrap` and `migrator/bootstrap`, on the Ubuntu 22.04 arm64 runner, because a binary linked on 24.04 needs a newer glibc than Lambda has) and smoke-test both inside Lambda's own OS image, with stand-ins for the Lambda runtime API and the AWS services they call. The migrator must set up a database that is still waking and report success to CloudFormation. The API must start and answer `/api/health` through the origin check, refuse requests without the origin secret, and deny anonymous and unknown routes. Build both web bundles (with only the version, commit SHA and source URL baked in). **No caches**, a clean `npm ci` and a locked NuGet restore. Generate CycloneDX SBOMs (`npm sbom` and the CycloneDX .NET tool). Run the artifact leak scan (SEC-18a). Write `SHA256SUMS`, attest every file in it with `actions/attest-build-provenance`, and upload everything as one workflow artifact with 7-day retention. The artifacts contain **no environment config**. `cdk synth` runs inside each deploy job from the attested commit, and the cloud assembly is never uploaded.
 7. **Dev stage (on `main`).** Verify the attestations, deploy *those exact artifacts* to the dev stack, and check that the live API starts and refuses direct and anonymous requests (`ci/src/check-deployment.ts`, also run for prod; it checks the site through CloudFront too when the runner is in an allowed country). Then run the deployed security tests and the full Playwright suite (security included) against `/react/` and `/angular/`. Then run an OWASP ZAP baseline scan and an OpenAPI scan.
 8. **Nightly.** One-hour fuzz runs, a full authenticated ZAP scan, and the live Bedrock adversarial evaluation (which reports but doesn't block).
 9. **Release (on a version tag).** Build and attest once. Deploy to dev and run the Dev-stage and Release-stage checks, including a PITR restore drill. Then the `prod` environment's **required reviewer** approves, and the **same attested artifacts** are deployed to prod. Nothing is rebuilt between dev and prod.
@@ -471,7 +472,7 @@ Native AOT has to be compiled on Linux for the target architecture. Deployable b
 | `Migrations` | Migrator Lambda and its custom resource: schema, the `app` database login, the first admin's row | Stateless |
 | `App` | API Lambda, HTTP API, Cognito app client, web bucket, CloudFront, runtime `config.json` | Stateless |
 | `Observability` | Alarm topic and alarms, budget, CloudTrail | Stateless |
-| `Workflows` | Step Functions, EventBridge, scheduler | Comes with M2 |
+| `Workflows` | Scheduler, and Step Functions if the AI stage needs it | Comes with FX rates |
 | `Edge` | WAF and ACM certificate in us-east-1 (`customDomain`, `enableWaf`) | Not built yet; synth refuses those settings until it is |
 
 The API, the app client and CloudFront share the `App` stack because they reference each other: the app client registers CloudFront's URLs, CloudFront routes `/api/*` to the HTTP API, and the API's JWT authorizer accepts only that app client. As separate stacks that would be a circular dependency.
@@ -818,7 +819,7 @@ Every threat in §7.1 has a **design control** and at least one **automated test
 #### Test identities and environments
 - The dev stack holds **synthetic data only** (§9.2, G9).
 - The dev stack has its own Cognito test users (`admin`, `member`, `disabled`). Their TOTP seeds are kept in the CI secret store and can only be used against the dev stack.
-- The dev stack's `allowedCountries` includes the CI runner's country. Production configs never do, and SEC-15 enforces this for non-dev stages.
+- The dev stack's `allowedCountries` should include the CI runners' country (usually the US), so that the post-deploy check can reach the site. Production lists only the countries its household uses. No test enforces this, because a household may live in the runners' country.
 
 #### Manual checks (each release, recorded in `docs/threat-model.md`)
 - **Geo restriction from outside the allowlist.** Using a VPN, confirm that the web app and `/api` are blocked from a disallowed country.
@@ -848,7 +849,7 @@ Full records live in [`docs/adr/`](adr/README.md). Each one is committed togethe
 2. Aurora MySQL Serverless v2 with auto-pause over DynamoDB (SQL for reporting), as agreed.
 3. RDS Data API over Lambda-in-VPC (proposed here, pending Spike S1).
 4. ECB reference rates as the FX source.
-5. Step Functions for the import pipeline, using the native Bedrock integration.
+5. Step Functions for the import pipeline, using the native Bedrock integration. Replaced by 24 before it was built.
 6. Bearer tokens kept in memory instead of cookie sessions.
 7. C# (.NET 10 LTS, Native AOT) for all backend Lambdas. Single ASP.NET Core Minimal API function for the HTTP API.
 8. SQL written by hand behind `ISqlExecutor` instead of an ORM (Data API has no ORM support; AOT-safe).
@@ -867,3 +868,4 @@ Full records live in [`docs/adr/`](adr/README.md). Each one is committed togethe
 21. Build artifacts carry no config. Frontends read runtime `/config.json`, and CDK synth runs only inside deploy jobs.
 22. Deployers deploy only tagged, attested releases, after a settings preflight check that fails closed in prod.
 23. Every file upload, whatever its size, goes straight from the browser to S3 with a presigned POST form, never through the API.
+24. One background function reads imports, with the status in the database as the workflow. No Step Functions until the AI stage.

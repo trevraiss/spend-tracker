@@ -22,7 +22,7 @@ on:
 permissions: {}
 
 jobs:
-  # The API and the database migrator as Native AOT binaries for Lambda's provided.al2023 arm64 runtime, built on an
+  # The API, the importer and the database migrator as Native AOT binaries for Lambda's provided.al2023 arm64 runtime, built on an
   # arm64 runner.
   # Not ubuntu-24.04-arm: a binary linked there needs glibc 2.38, but Amazon Linux 2023 has 2.34, so it can't load
   # on Lambda. The smoke tests run in Lambda's own image to catch this.
@@ -48,7 +48,7 @@ jobs:
         run: |
           version="$(jq -r .version package.json)"
           mkdir -p "$RUNNER_TEMP/out/sbom"
-          for pair in Api:api Migrator:migrator; do
+          for pair in Api:api Importer:importer Migrator:migrator; do
             project="SpendTracker.${pair%%:*}"
             name="${pair##*:}"
             dotnet publish "backend/src/$project/$project.csproj" \
@@ -61,17 +61,20 @@ jobs:
       - name: AOT smoke tests in Lambda's OS image
         run: |
           node ci/src/smoke-api.ts --lambda-image "$RUNNER_TEMP/out/api/bootstrap"
+          node ci/src/smoke-importer.ts --lambda-image "$RUNNER_TEMP/out/importer/bootstrap"
           node ci/src/smoke-migrator.ts --lambda-image "$RUNNER_TEMP/out/migrator/bootstrap"
       - name: SBOM (CycloneDX, runtime dependencies)
         run: |
           dotnet tool restore
           dotnet CycloneDX backend/src/SpendTracker.Api/SpendTracker.Api.csproj --recursive --exclude-dev \
             -o "$RUNNER_TEMP/out/sbom" -fn api.cdx.json -F Json
+          dotnet CycloneDX backend/src/SpendTracker.Importer/SpendTracker.Importer.csproj --recursive --exclude-dev \
+            -o "$RUNNER_TEMP/out/sbom" -fn importer.cdx.json -F Json
           dotnet CycloneDX backend/src/SpendTracker.Migrator/SpendTracker.Migrator.csproj --recursive --exclude-dev \
             -o "$RUNNER_TEMP/out/sbom" -fn migrator.cdx.json -F Json
       - name: Leak scan before upload
         run: |
-          node ci/src/leak-scan.ts "$RUNNER_TEMP/out/api" "$RUNNER_TEMP/out/migrator"
+          node ci/src/leak-scan.ts "$RUNNER_TEMP/out/api" "$RUNNER_TEMP/out/importer" "$RUNNER_TEMP/out/migrator"
           node ci/src/leak-scan.ts --skip email "$RUNNER_TEMP/out/sbom"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -118,7 +121,7 @@ jobs:
           cp -r web/angular/dist/browser "$out/web/angular"
           npm sbom --sbom-format cyclonedx --omit dev --workspace web/react > "$out/sbom/web-react.cdx.json"
           npm sbom --sbom-format cyclonedx --omit dev --workspace web/angular > "$out/sbom/web-angular.cdx.json"
-          chmod +x "$out/api/bootstrap" "$out/migrator/bootstrap" # artifacts don't keep file modes
+          chmod +x "$out/api/bootstrap" "$out/importer/bootstrap" "$out/migrator/bootstrap" # artifacts don't keep file modes
           test -f "$out/web/react/index.html"
           test -f "$out/web/angular/index.html"
           test -f "$out/setup/aws-setup.yaml"
@@ -126,7 +129,7 @@ jobs:
       - name: Leak scan before upload (SEC-18a)
         run: |
           out="$RUNNER_TEMP/deployable"
-          node ci/src/leak-scan.ts "$out/api" "$out/migrator" "$out/web" "$out/setup"
+          node ci/src/leak-scan.ts "$out/api" "$out/importer" "$out/migrator" "$out/web" "$out/setup"
           node ci/src/leak-scan.ts --skip email "$out/sbom"
           gitleaks dir --redact --no-banner --exit-code 1 "$out"
       - name: Checksums

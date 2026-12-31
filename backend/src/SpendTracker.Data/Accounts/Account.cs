@@ -31,6 +31,9 @@ public sealed record AccountDetails(string Name, string? Institution, AccountTyp
 
 public sealed record Account(long Id, AccountDetails Details, bool Archived);
 
+/// <summary>Imported amounts are in the account's currency, so it can't change while there are any.</summary>
+public sealed class AccountCurrencyLockedException() : Exception("The account has imported data, so its currency can't change.");
+
 public interface IAccountStore
 {
     /// <summary>The accounts this user may see, archived ones included, in name order.</summary>
@@ -41,6 +44,7 @@ public interface IAccountStore
 
     /// <returns>The updated account, or null if it doesn't exist.</returns>
     /// <exception cref="SqlDuplicateKeyException">Another account, possibly archived, has this name.</exception>
+    /// <exception cref="AccountCurrencyLockedException">The currency would change, but the account has imported data.</exception>
     Task<Account?> UpdateAsync(long id, AccountDetails details, long userId, CancellationToken cancellationToken = default);
 
     /// <returns>The account, or null if it doesn't exist.</returns>

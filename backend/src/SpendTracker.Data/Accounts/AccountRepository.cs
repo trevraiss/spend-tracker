@@ -58,6 +58,11 @@ public sealed class AccountRepository(ISqlDatabase database) : IAccountStore
                     return current;
                 }
 
+                if (details.Currency != current.Details.Currency && await HasImportedDataAsync(transaction, id, token).ConfigureAwait(false))
+                {
+                    throw new AccountCurrencyLockedException();
+                }
+
                 await transaction.ExecuteAsync(
                     Sql.Of($"""
                         UPDATE accounts
@@ -100,6 +105,19 @@ public sealed class AccountRepository(ISqlDatabase database) : IAccountStore
         var rows = await transaction.QueryAsync(
             Sql.Of($"SELECT {Columns} FROM accounts WHERE id = {id} FOR UPDATE"), cancellationToken).ConfigureAwait(false);
         return rows.Count == 0 ? null : Map(rows[0]);
+    }
+
+    /// <summary>Whether the account has transactions, or an import that has read the account's currency.</summary>
+    private static async Task<bool> HasImportedDataAsync(ISqlExecutor transaction, long id, CancellationToken cancellationToken)
+    {
+        var rows = await transaction.QueryAsync(
+            Sql.Of($"""
+                SELECT EXISTS (SELECT 1 FROM transactions WHERE account_id = {id})
+                    OR EXISTS (SELECT 1 FROM import_batches
+                               WHERE account_id = {id} AND status IN ('awaiting_format', 'reading', 'ready_for_review')) AS found
+                """),
+            cancellationToken).ConfigureAwait(false);
+        return rows[0].GetBoolean("found");
     }
 
     private static List<string> ChangedFields(AccountDetails before, AccountDetails after)
