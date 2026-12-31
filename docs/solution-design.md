@@ -176,9 +176,9 @@ import_profiles  (id PK, name, delimiter, encoding, quote_char, has_header, skip
                   amount_mode ENUM('signed','debit_credit','amount_indicator'),
                   invert_sign BOOL, column_map JSON, created_at, updated_at)
 
-import_batches   (id PK, account_id FK, profile_id FK, s3_key, file_sha256, original_filename,
-                  status ENUM('uploaded','parsing','categorising','ready_for_review',
-                              'committed','rolled_back','failed'),
+import_batches   (id PK, account_id FK, profile_id FK NULL, file_sha256, original_filename,
+                  status ENUM('awaiting_upload','awaiting_format','reading','ready_for_review',
+                              'committed','rolled_back','failed','cancelled'),
                   rows_total, rows_staged, rows_duplicate, rows_invalid, error_report JSON,
                   created_by FK users, created_at, committed_at, rolled_back_at)
 
@@ -188,7 +188,7 @@ transactions     (id PK, account_id FK, import_batch_id FK,
                   amount_base DECIMAL(19,4), fx_rate DECIMAL(19,10), fx_rate_date DATE,
                   balance DECIMAL(19,4) NULL, bank_reference NULL,
                   dedupe_hash CHAR(64), dup_of_transaction_id NULL,
-                  state ENUM('staged','committed','rolled_back'),
+                  state ENUM('staged','committed'),          -- rolling back deletes the rows
                   category_id FK NULL,
                   category_source ENUM('rule','fuzzy','ai','manual') NULL,
                   confidence DECIMAL(4,3) NULL, matched_rule_id FK NULL,
@@ -220,6 +220,8 @@ schema_migrations(version PK, name, checksum, applied_at)   -- checksum: a chang
 ```
 
 **Notes**
+- Columns arrive with the features that use them, so the migrations may not have all of these yet.
+- **One unfinished import per account.** Starting another is refused, unless the first is still waiting for its file. That one is cancelled and replaced, so a failed upload can be tried again. The account's row is locked while this is checked.
 - **Dedupe hash.** `sha256(account_id | posted_date | amount | description_norm | n)`, where `n` is the position of that row among identical rows in the same file. Two genuine identical coffees on the same day are both kept, and re-importing an overlapping file doesn't create duplicates.
 - **Converting to base currency.** `amount_base = amount × (rate_per_eur[base] / rate_per_eur[currency])` for the most recent `rate_date ≤ posted_date`. Manual rates take precedence over ECB rates. EUR has an implied rate of 1.
 - **Reports** are SQL aggregates over committed transactions, grouped by month and category. Indexes cover these queries. At household scale (≤ 200k rows), we don't need summary tables in v1.
@@ -237,8 +239,8 @@ sequenceDiagram
   participant BR as Bedrock
   participant DB as Aurora (Data API)
 
-  U->>API: POST /imports {accountId, filename}
-  API->>DB: insert import_batch (uploaded)
+  U->>API: POST /admin/imports {accountId, fileName}
+  API->>DB: insert import_batch (awaiting_upload)
   API-->>U: presigned POST (10 MB cap, 5 min)
   U->>S3: upload CSV
   S3-)SF: ObjectCreated via EventBridge
@@ -261,8 +263,11 @@ sequenceDiagram
   API->>DB: staged → committed, compute amount_base
 ```
 
+### Choosing the format
+The file is uploaded before its format is chosen, so the app can suggest one from the file itself. If the account has a default import profile, that is used. Otherwise the batch waits in `awaiting_format` until an admin confirms or corrects the suggestion, which is then saved as the account's default profile.
+
 ### Stages
-1. **Parse and stage.** The workflow takes the batch ID from the S3 key, loads the batch, and goes ahead only if the batch is in `uploaded` state and the key **exactly matches the key recorded on the batch**. Any other object is deleted and ignored, and the event is logged (SEC-6). Apply the import profile: encoding, delimiter, decimal separator and date format. Validate each row. Work out the dedupe hash. Skip exact duplicates. Flag near-duplicates (same account and amount, ±3 days, description similarity ≥ 0.8). Insert the staged rows in batches of 500 per Data API call.
+1. **Parse and stage.** The workflow takes the batch ID from the S3 key, loads the batch, and goes ahead only if the batch is in `awaiting_upload` state and the key is **exactly the one the API signs for that batch** (`imports/{batchId}/source.csv`). Any other object is deleted and ignored, and the event is logged (SEC-6). Apply the import profile: encoding, delimiter, decimal separator and date format. Validate each row. Work out the dedupe hash. Skip exact duplicates. Flag near-duplicates (same account and amount, ±3 days, description similarity ≥ 0.8). Insert the staged rows in batches of 500 per Data API call.
 2. **Exact rules.** Load all rules, which is a small set. Evaluate them in priority order against `description_norm` plus the account, direction and amount filters.
 3. **Fuzzy match.** Build an in-memory index of confirmed transactions, keyed by `description_norm` and grouped by category. Score candidates using **token-set similarity (trigram Jaccard) blended with Jaro-Winkler**. Take the best category, and use a confidence that reflects both how strong the match is and how consistent that category is across the matches. Thresholds come from `settings`.
 4. **AI (optional).** Write the unresolved transactions to S3 in chunks of 50. A **Distributed Map** state runs `bedrock:InvokeModel` for each chunk (max concurrency 2). The prompt contains the category tree (id and name) and, for each transaction, `{ref, description_norm, amount, currency, direction, date}`. The model returns `{ref, category_id, confidence}` as JSON, which is checked against a schema. Anything invalid or low-confidence becomes `unknown`.
@@ -307,7 +312,7 @@ Convert to upper case and NFKC-normalise. Remove card masks (`\d{4}[X*]{4,}\d{4}
 | Prompt injection through transaction descriptions | Fields go to the model as JSON data. Model output is validated strictly, and only suggestion fields can be written. A person reviews every AI result (§5, SEC-4). |
 | ReDoS from regex rules | NonBacktracking regex, match timeout, pattern length limit, checking when a rule is saved, and a time budget for each batch (SEC-5). |
 | Web attacks (XSS, CSRF, clickjacking) | React and Angular both escape output by default, and the code must never bypass this (no `dangerouslySetInnerHTML`, no `bypassSecurityTrust*`, enforced by lint rules). Strict CSP for each app (§3.1). Bearer tokens instead of cookies, so there's no CSRF. Frame-ancestors none. Uploaded CSV text is always treated as data. |
-| Upload abuse | The presigned POST policy fixes the exact key (`imports/{batchId}/source.csv`), size (1 B–10 MB), content type, SSE-KMS and a 5-minute expiry. The pipeline only processes the key recorded on the batch. Orphan objects are deleted (SEC-6). |
+| Upload abuse | The presigned POST policy fixes the exact key (`imports/{batchId}/source.csv`), size (1 B–10 MB), content type, SSE-KMS and a 5-minute expiry. The pipeline only processes that key, and only while the batch is waiting for its file. Orphan objects are deleted (SEC-6). |
 | Malicious CSV content (parser abuse, formula injection) | Parser resource limits. The parser is fuzzed in CI. On export, cells whose first character after whitespace is `= + - @ \t \r` are escaped (SEC-7). |
 | Users exceeding their role | Server-side policies (see broken authorisation above). The repository-layer visibility filter. Members can't import or export. |
 | Database exposed | The DB is in isolated subnets with no route to the internet and no inbound security group rules. Access is only through the IAM-authorised Data API. The `app` DB user has DML rights only, and a test checks its grants exactly (SEC-10). The migrator uses the cluster admin's login, because it has to create the `app` user; only its role can read that secret, and only CloudFormation runs it. |
@@ -692,7 +697,7 @@ Every threat in §7.1 has a **design control** and at least one **automated test
     - an upload after the URL expires
     - an upload without SSE headers
     - an object whose key matches no batch
-    - an object for a batch that isn't in `uploaded` state
+    - an object for a batch that isn't in `awaiting_upload` state
 
 **SEC-7: Malicious CSV content.**
 - *Control:* parser resource limits and export escaping (§3.2).
@@ -861,3 +866,4 @@ Full records live in [`docs/adr/`](adr/README.md). Each one is committed togethe
 20. A permissions boundary covers the deploy role and every role CDK creates.
 21. Build artifacts carry no config. Frontends read runtime `/config.json`, and CDK synth runs only inside deploy jobs.
 22. Deployers deploy only tagged, attested releases, after a settings preflight check that fails closed in prod.
+23. Every file upload, whatever its size, goes straight from the browser to S3 with a presigned POST form, never through the API.

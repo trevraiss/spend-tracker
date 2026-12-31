@@ -38,4 +38,6 @@ internal static class AboutResponseFactory
 [JsonSerializable(typeof(UserSummary[]))]
 [JsonSerializable(typeof(AccountResponse[]))]
 [JsonSerializable(typeof(SaveAccountRequest))]
+[JsonSerializable(typeof(StartImportRequest))]
+[JsonSerializable(typeof(StartImportResponse))]
 internal sealed partial class ApiJsonContext : JsonSerializerContext;

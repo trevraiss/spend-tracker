@@ -25,6 +25,9 @@ const runtimeConfig = JSON.stringify({
   sessionTimeoutMinutes,
 });
 
+/** Stands in for the imports bucket. No test uploads a file yet. */
+const importsOrigin = 'https://imports.example.test';
+
 const contentTypes: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -57,7 +60,7 @@ async function serveApp(path: string, response: ServerResponse): Promise<void> {
 
   const [, app, ...rest] = result.uri.split('/') as [string, App, ...string[]];
   const file = rest.join('/');
-  const headers = securityHeaders(appCsp(app, { cognitoIdp: cognito.idp, cognitoDomain: cognito.domain }));
+  const headers = securityHeaders(appCsp(app, { cognitoIdp: cognito.idp, cognitoDomain: cognito.domain, imports: importsOrigin }));
   const inside = normalize(join(apps[app], file)).startsWith(normalize(apps[app]));
   const body = file === 'config.json' ? runtimeConfig : inside ? await readFile(join(apps[app], file)).catch(() => undefined) : undefined;
   response.writeHead(body === undefined ? 404 : 200, { ...headers, 'content-type': contentTypes[extname(file)] ?? 'application/octet-stream' });

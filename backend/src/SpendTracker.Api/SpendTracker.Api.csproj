@@ -39,6 +39,7 @@
 
   <ItemGroup>
     <PackageReference Include="Amazon.Lambda.AspNetCoreServer.Hosting" />
+    <PackageReference Include="AWSSDK.S3" />
     <PackageReference Include="AWSSDK.SecretsManager" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
@@ -46,6 +47,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SpendTracker.Data\SpendTracker.Data.csproj" />
+    <ProjectReference Include="..\SpendTracker.Domain\SpendTracker.Domain.csproj" />
   </ItemGroup>
 
   <ItemGroup>

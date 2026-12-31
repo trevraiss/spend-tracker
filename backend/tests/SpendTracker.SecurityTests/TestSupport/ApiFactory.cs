@@ -5,15 +5,17 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using SpendTracker.Api.Importing;
 using SpendTracker.Api.Security;
 using SpendTracker.Data;
 using SpendTracker.Data.Accounts;
+using SpendTracker.Data.Importing;
 using SpendTracker.Data.Users;
 
 namespace SpendTracker.SecurityTests.TestSupport;
 
 /// <summary>
-/// Hosts the real API pipeline in memory. The only test substitutions are the user directory and account store
+/// Hosts the real API pipeline in memory. The only test substitutions are the user directory, stores and upload forms
 /// (in-memory) and a startup filter that plays API Gateway's part: it puts a JWT authorizer context into
 /// <c>HttpContext.Items</c>, exactly where the Lambda hosting layer puts it in production.
 /// </summary>
@@ -43,6 +45,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<ISqlExecutor>();
             services.RemoveAll<IAccountStore>();
             services.AddSingleton<IAccountStore, InMemoryAccountStore>();
+            services.Replace(ServiceDescriptor.Singleton<IImportStore, InMemoryImportStore>());
+            services.Replace(ServiceDescriptor.Singleton<IImportUploads, FakeImportUploads>());
             services.RemoveAll<IUserDirectory>();
             services.AddSingleton<IUserDirectory>(TestUsers.Directory);
             services.AddSingleton<IStartupFilter, FakeApiGatewayAuthorizer>();

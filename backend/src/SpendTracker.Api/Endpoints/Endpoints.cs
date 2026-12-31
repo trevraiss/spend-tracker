@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
@@ -39,12 +38,13 @@ internal static class EndpointMappings
             .WithName("listUsers");
 
         AccountEndpoints.Map(api, admin);
+        ImportEndpoints.Map(admin);
 
         return app;
     }
 
     private static Ok<MeResponse> GetMe(ClaimsPrincipal user) => TypedResults.Ok(new MeResponse(
-        long.Parse(user.FindFirstValue(SpendTrackerClaims.UserId)!, CultureInfo.InvariantCulture),
+        user.UserId(),
         user.FindFirstValue(ClaimTypes.Email)!,
         user.FindFirstValue(ClaimTypes.Name),
         user.IsInRole(Roles.Admin) ? Roles.Admin : Roles.Member));

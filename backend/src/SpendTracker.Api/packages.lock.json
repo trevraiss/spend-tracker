@@ -14,6 +14,15 @@
           "Amazon.Lambda.RuntimeSupport": "2.2.0"
         }
       },
+      "AWSSDK.S3": {
+        "type": "Direct",
+        "requested": "[4.1.4.3, )",
+        "resolved": "4.1.4.3",
+        "contentHash": "UKiIRQ5h5/TqZ1tBXUAqKErLRXcz5x0xR2mGh77F6HSSeYZW90YebjZ+Emu4nZZEURcc1QFdqqbA+KLSFL+t/w==",
+        "dependencies": {
+          "AWSSDK.Core": "[4.1.3.1, 5.0.0)"
+        }
+      },
       "AWSSDK.SecretsManager": {
         "type": "Direct",
         "requested": "[4.1.1.6, )",
@@ -113,6 +122,12 @@
           "MySqlConnector": "[3.0.0, )"
         }
       },
+      "spendtracker.domain": {
+        "type": "Project",
+        "dependencies": {
+          "CsvHelper": "[34.1.0, )"
+        }
+      },
       "Amazon.Lambda.Core": {
         "type": "CentralTransitive",
         "requested": "[3.4.0, )",
@@ -156,6 +171,12 @@
         "dependencies": {
           "AWSSDK.Core": "[4.1.3.1, 5.0.0)"
         }
+      },
+      "CsvHelper": {
+        "type": "CentralTransitive",
+        "requested": "[34.1.0, )",
+        "resolved": "34.1.0",
+        "contentHash": "h5nMzKDFkOE/rJs4HBa1Tlj+fFvJlO+XXJd8gvguaK3Gzm7rO14C0ljyZ8tMBHsfg0szoL5RIIpEMGnaslR1uA=="
       },
       "MySqlConnector": {
         "type": "CentralTransitive",

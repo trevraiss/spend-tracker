@@ -2,8 +2,10 @@
 
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SpendTracker.Api;
+using SpendTracker.Api.Importing;
 using SpendTracker.Data;
 using SpendTracker.Data.Accounts;
+using SpendTracker.Data.Importing;
 using SpendTracker.Data.Users;
 using SpendTracker.SecurityTests.TestSupport;
 
@@ -23,6 +25,8 @@ internal static class E2eHost
         builder.Services.RemoveAll<ISqlExecutor>();
         builder.Services.Replace(ServiceDescriptor.Singleton(TestUsers.Directory));
         builder.Services.Replace(ServiceDescriptor.Singleton<IAccountStore, InMemoryAccountStore>());
+        builder.Services.Replace(ServiceDescriptor.Singleton<IImportStore, InMemoryImportStore>());
+        builder.Services.Replace(ServiceDescriptor.Singleton<IImportUploads, FakeImportUploads>());
         builder.Services.AddSingleton<IStartupFilter, FakeApiGatewayAuthorizer>();
 
         var app = builder.Build();

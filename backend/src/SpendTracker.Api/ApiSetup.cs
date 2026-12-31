@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Amazon.RDSDataService;
+using Amazon.S3;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 using MySqlConnector;
 using SpendTracker.Api.Endpoints;
+using SpendTracker.Api.Importing;
 using SpendTracker.Api.Security;
 using SpendTracker.Data;
 using SpendTracker.Data.Accounts;
+using SpendTracker.Data.Importing;
 using SpendTracker.Data.Users;
 
 namespace SpendTracker.Api;
@@ -46,6 +49,9 @@ internal static class ApiSetup
         services.AddSingleton<ISqlExecutor>(static sp => sp.GetRequiredService<ISqlDatabase>());
         services.AddSingleton<IUserDirectory, UserRepository>();
         services.AddSingleton<IAccountStore, AccountRepository>();
+        services.AddSingleton<IImportStore, ImportRepository>();
+        services.AddSingleton<IImportUploads>(static sp =>
+            new S3ImportUploads(new AmazonS3Client(), ImportUploadOptions.From(sp.GetRequiredService<IConfiguration>()), TimeProvider.System));
         return services;
     }
 

@@ -70,9 +70,11 @@ describe('SEC-11a: security headers', () => {
     expect(csp('/api/*')).toContain("default-src 'none'");
   });
 
-  it('lets the apps talk only to themselves and Cognito', () => {
+  it('lets the apps talk only to themselves, Cognito and the imports bucket', () => {
     for (const path of ['/react/*', '/angular/*']) {
-      expect(csp(path)).toMatch(/connect-src 'self' https:\/\/cognito-idp\..*amazoncognito\.com/);
+      expect(csp(path)).toMatch(/connect-src 'self' https:\/\/cognito-idp\.[^;]*amazoncognito\.com https:\/\/[^;]*"spend-tracker-dev-imports"[^;]*\.s3\.[^;]*\.amazonaws\.com;/);
+      // The address is public, so it must not contain the account ID.
+      expect(csp(path)).not.toContain('AccountId');
       expect(csp(path)).toContain("default-src 'self'");
       expect(csp(path)).toContain("object-src 'none'");
     }
