@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SpendTracker.Data.Importing;
+using SpendTracker.Data.Transactions;
 
 namespace SpendTracker.Api.Endpoints;
 
@@ -47,4 +48,8 @@ internal static class AboutResponseFactory
 [JsonSerializable(typeof(ImportedTransaction[]))]
 [JsonSerializable(typeof(ImportFormatDocument))]
 [JsonSerializable(typeof(CommitImportRequest))]
+[JsonSerializable(typeof(TransactionPage))]
+// Optional query parameters, for the OpenAPI document.
+[JsonSerializable(typeof(long?))]
+[JsonSerializable(typeof(DateOnly?))]
 internal sealed partial class ApiJsonContext : JsonSerializerContext;

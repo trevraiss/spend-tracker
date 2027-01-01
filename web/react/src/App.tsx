@@ -15,6 +15,7 @@ import { ImportsPage } from './pages/ImportsPage';
 import { NewImportPage } from './pages/NewImportPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SignInPage } from './pages/SignInPage';
+import { TransactionsPage } from './pages/TransactionsPage';
 import { ServicesContext, type AppServices } from './services';
 
 function Layout() {
@@ -39,6 +40,7 @@ export const routes = [
         element: <RequireAuth />,
         children: [
           { index: true, element: <HomePage /> },
+          { path: '/transactions', element: <TransactionsPage /> },
           { path: '/accounts', element: <AccountsPage /> },
           { path: '/accounts/new', element: <AccountFormPage /> },
           { path: '/accounts/:id/edit', element: <AccountFormPage /> },

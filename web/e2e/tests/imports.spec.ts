@@ -56,6 +56,51 @@ test('an admin imports a file, checks the next one, and undoes it', async ({ pag
   await expect(page.getByRole('row', { name: 'january.csv' }).filter({ hasText: account })).toContainText('3 transactions imported');
 });
 
+test('imported transactions are listed, for one account or all of them', async ({ page, signIn, uniqueName }) => {
+  const account = uniqueName('Listed');
+  const empty = uniqueName('Empty');
+  await signIn('admin');
+  await addAccount(page, account);
+  await addAccount(page, empty);
+  // More than one page of 200: two a day.
+  const day = (i: number) => new Date(Date.UTC(2025, 0, 1 + Math.floor(i / 2))).toISOString().slice(0, 10).split('-').reverse().join('/');
+  const csv = Array.from({ length: 210 }, (_, i) => `${day(i)},"-${String(i + 1)}.00","SHOP ${String(i + 1).padStart(3, '0')}","+5000.00"\n`).join('');
+  await upload(page, account, 'many.csv', csv);
+  await page.getByRole('button', { name: 'Read the file' }).click();
+  await expect(page.getByRole('button', { name: 'Import 210 transactions' })).toBeVisible();
+
+  // Not listed until the import is final.
+  await page.getByRole('link', { name: 'Accounts' }).click();
+  await page.getByRole('link', { name: account, exact: true }).click();
+  await expect(page.getByText('This account has no transactions yet.')).toBeVisible();
+  await page.goBack();
+  await page.goBack();
+  await page.getByRole('button', { name: 'Import 210 transactions' }).click();
+  await expect(page.getByText('210 transactions imported')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Transactions' }).click();
+  await expect(page.getByRole('row', { name: 'SHOP 210' }).filter({ hasText: account })).toContainText('-$210.00');
+  await page.getByLabel('Account').selectOption(account);
+  await expect(page.getByRole('row')).toHaveCount(201);
+  await expect(page.getByRole('row').nth(1)).toContainText('15 Apr 2025');
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(page.getByRole('row')).toHaveCount(211);
+  await expect(page.getByRole('row').last()).toContainText('SHOP 001');
+  await expect(page.getByRole('button', { name: 'Show more' })).toBeHidden();
+
+  await page.getByLabel('Account').selectOption(empty);
+  await expect(page.getByText('This account has no transactions yet.')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('row', { name: 'SHOP 210' })).toBeVisible();
+});
+
+test('a member can read the transactions', async ({ page, signIn }) => {
+  await signIn('member', 'transactions');
+
+  await expect(page.getByRole('heading', { name: 'Transactions' })).toBeVisible();
+  await expect(page.getByLabel('Account')).toHaveValue('');
+});
+
 test('a possible duplicate can be left out', async ({ page, signIn, uniqueName }) => {
   const account = uniqueName('Duplicates');
   await signIn('admin');

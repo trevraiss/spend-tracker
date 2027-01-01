@@ -65,7 +65,7 @@ export function AccountsPage() {
               {visible.map((account) => (
                 <tr key={account.id}>
                   <th scope="row">
-                    {account.name}
+                    <Link to={`/transactions?account=${String(account.id)}`}>{account.name}</Link>
                     {account.archived && <span className="tag">Archived</span>}
                     {account.institution && <div className="muted">{account.institution}</div>}
                   </th>

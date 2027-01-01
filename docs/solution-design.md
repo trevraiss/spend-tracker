@@ -224,6 +224,7 @@ schema_migrations(version PK, name, checksum, applied_at)   -- checksum: a chang
 - **Converting to base currency.** `amount_base = amount × (rate_per_eur[base] / rate_per_eur[currency])` for the most recent `rate_date ≤ posted_date`. Manual rates take precedence over ECB rates. EUR has an implied rate of 1.
 - **Reports** are SQL aggregates over committed transactions, grouped by month and category. Indexes cover these queries. At household scale (≤ 200k rows), we don't need summary tables in v1.
 - **Visibility.** Every query goes through a repository-layer `visibleAccounts(user)` filter. In v1 it returns all accounts, so private accounts can be added later without touching individual queries.
+- **Transactions list.** `GET /transactions` returns committed transactions, newest first, 200 at a time. The next page starts after the date and ID of the last row, not at a row number, so a page never sorts the table, and an import or undo in between can't repeat or skip other rows. Members can read it. So far it filters by account only; the other filters in FR-6.3 come with categories.
 
 ## 5. Import and categorisation workflow
 

@@ -53,7 +53,7 @@ import { injectCurrentUser } from '../core/current-user';
                 @for (account of visible(); track account.id) {
                   <tr>
                     <th scope="row">
-                      {{ account.name }}
+                      <a routerLink="/transactions" [queryParams]="{ account: account.id }">{{ account.name }}</a>
                       @if (account.archived) {
                         <span class="tag">Archived</span>
                       }

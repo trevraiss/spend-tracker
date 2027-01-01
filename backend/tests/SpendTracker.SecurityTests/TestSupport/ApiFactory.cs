@@ -10,6 +10,7 @@ using SpendTracker.Api.Security;
 using SpendTracker.Data;
 using SpendTracker.Data.Accounts;
 using SpendTracker.Data.Importing;
+using SpendTracker.Data.Transactions;
 using SpendTracker.Data.Users;
 
 namespace SpendTracker.SecurityTests.TestSupport;
@@ -46,6 +47,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<IAccountStore>();
             services.AddSingleton<IAccountStore, InMemoryAccountStore>();
             services.Replace(ServiceDescriptor.Singleton<IImportStore, InMemoryImportStore>());
+            services.Replace(ServiceDescriptor.Singleton<ITransactionStore, InMemoryTransactionStore>());
             services.Replace(ServiceDescriptor.Singleton<IImportUploads, FakeImportUploads>());
             services.Replace(ServiceDescriptor.Singleton<IImporterStarter, FakeImporterStarter>());
             services.RemoveAll<IUserDirectory>();
