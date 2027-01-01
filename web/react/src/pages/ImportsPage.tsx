@@ -3,6 +3,7 @@
 import { formatDateTime, importStatusLabel, importSummary } from '@spend-tracker/domain';
 import { Link } from 'react-router';
 import { AdminOnly } from '../components/AdminOnly';
+import { Loading } from '../components/Loading';
 import { useAccounts, useImports, useMe } from '../queries';
 
 export function ImportsPage() {
@@ -27,7 +28,7 @@ export function ImportsPage() {
 function ImportList() {
   const imports = useImports();
   const accounts = useAccounts();
-  if (imports.isPending || accounts.isPending) return <p>Loading…</p>;
+  if (imports.isPending || accounts.isPending) return <Loading />;
   if (imports.isError || accounts.isError) return <p role="alert" className="error">We couldn't load the imports.</p>;
   if (imports.data.length === 0) return <p>No imports yet.</p>;
   return (

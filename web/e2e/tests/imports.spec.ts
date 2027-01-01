@@ -101,6 +101,18 @@ test('a member can read the transactions', async ({ page, signIn }) => {
   await expect(page.getByLabel('Account')).toHaveValue('');
 });
 
+test('a slow answer is explained, and then shown', async ({ page, signIn }) => {
+  await page.route('**/api/transactions*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    await route.continue();
+  });
+  await signIn('member', 'transactions');
+
+  await expect(page.getByText('The database may be waking up')).toBeVisible();
+  await expect(page.getByRole('status')).toBeHidden({ timeout: 10_000 });
+  await expect(page.getByRole('alert')).toBeHidden();
+});
+
 test('a possible duplicate can be left out', async ({ page, signIn, uniqueName }) => {
   const account = uniqueName('Duplicates');
   await signIn('admin');

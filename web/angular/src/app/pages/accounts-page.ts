@@ -3,13 +3,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { accountTypeLabel, formatDate, formatMoney } from '@spend-tracker/domain';
+import { Loading } from '../components/loading';
 import { accountsResource } from '../core/accounts';
 import { AppRuntime } from '../core/app-runtime';
 import { injectCurrentUser } from '../core/current-user';
 
 @Component({
   selector: 'st-accounts-page',
-  imports: [RouterLink],
+  imports: [Loading, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card">
@@ -25,7 +26,7 @@ import { injectCurrentUser } from '../core/current-user';
       @if (accounts.error()) {
         <p role="alert" class="error">We couldn't load the accounts.</p>
       } @else if (!accounts.hasValue()) {
-        <p>Loading…</p>
+        <st-loading />
       } @else {
         @if (archivedCount() > 0) {
           <label class="check">

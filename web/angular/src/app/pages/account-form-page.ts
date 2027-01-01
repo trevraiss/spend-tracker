@@ -12,6 +12,7 @@ import {
   type AccountFormErrors,
   type AccountFormValues,
 } from '@spend-tracker/domain';
+import { Loading } from '../components/loading';
 import { accountsResource } from '../core/accounts';
 import { AppRuntime } from '../core/app-runtime';
 import { injectCurrentUser } from '../core/current-user';
@@ -19,7 +20,7 @@ import { injectCurrentUser } from '../core/current-user';
 /** Adds an account at /accounts/new, or edits one at /accounts/:id/edit. */
 @Component({
   selector: 'st-account-form-page',
-  imports: [RouterLink],
+  imports: [Loading, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card form">
@@ -27,7 +28,7 @@ import { injectCurrentUser } from '../core/current-user';
       @if (me.error() || accounts.error()) {
         <p role="alert" class="error">We couldn't load this page.</p>
       } @else if (!me.hasValue() || !accounts.hasValue()) {
-        <p>Loading…</p>
+        <st-loading />
       } @else if (!isAdmin()) {
         <p>Only an admin can change accounts.</p>
       } @else if (id() !== undefined && !account()) {

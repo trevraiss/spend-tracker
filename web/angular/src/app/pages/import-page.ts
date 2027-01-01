@@ -7,13 +7,14 @@ import { AdminOnly } from '../components/admin-only';
 import { ImportFormatEditor } from '../components/import-format-editor';
 import { ImportReview } from '../components/import-review';
 import { ImportFindings, ImportTransactions } from '../components/import-transactions';
+import { Loading } from '../components/loading';
 import { accountsResource } from '../core/accounts';
 import { AppRuntime } from '../core/app-runtime';
 import { importResource } from '../core/imports';
 
 @Component({
   selector: 'st-import-steps',
-  imports: [ImportFindings, ImportFormatEditor, ImportReview, ImportTransactions, RouterLink],
+  imports: [ImportFindings, ImportFormatEditor, ImportReview, ImportTransactions, Loading, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (missing()) {
@@ -98,7 +99,7 @@ import { importResource } from '../core/imports';
     } @else if (item.error() || accounts.error()) {
       <p role="alert" class="error">We couldn't load this import.</p>
     } @else {
-      <p>Loading…</p>
+      <st-loading />
     }
   `,
 })

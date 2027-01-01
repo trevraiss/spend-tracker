@@ -4,6 +4,7 @@ import { accountTypeLabel, formatDate, formatMoney } from '@spend-tracker/domain
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { Loading } from '../components/Loading';
 import { accountsKey, useAccounts, useMe } from '../queries';
 import { useServices } from '../services';
 
@@ -39,7 +40,7 @@ export function AccountsPage() {
           </Link>
         )}
       </header>
-      {accounts.isPending && <p>Loading…</p>}
+      {accounts.isPending && <Loading />}
       {accounts.isError && <p role="alert" className="error">We couldn't load the accounts.</p>}
       {setArchived.isError && <p role="alert" className="error">We couldn't change the account. Please try again.</p>}
       {accounts.isSuccess && archivedCount > 0 && (

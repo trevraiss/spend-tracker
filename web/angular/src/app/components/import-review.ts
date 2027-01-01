@@ -5,11 +5,12 @@ import type { ApiSchemas } from '@spend-tracker/api-client';
 import { count, formatDate, formatMoney } from '@spend-tracker/domain';
 import { possibleDuplicatesResource } from '../core/imports';
 import { ImportFindings, ImportTransactions } from './import-transactions';
+import { Loading } from './loading';
 
 /** Shows what will be imported, and asks about each possible duplicate. The other buttons go inside it. */
 @Component({
   selector: 'st-import-review',
-  imports: [ImportFindings, ImportTransactions],
+  imports: [ImportFindings, ImportTransactions, Loading],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <st-import-findings [item]="item()" [counts]="counts()" />
@@ -20,7 +21,7 @@ import { ImportFindings, ImportTransactions } from './import-transactions';
         @if (duplicates.error()) {
           <p role="alert" class="error">We couldn't load the possible duplicates.</p>
         } @else if (!duplicates.hasValue()) {
-          <p>Loading…</p>
+          <st-loading />
         } @else {
           <div class="actions">
             <button type="button" (click)="skipAll(duplicates.value())">Leave out all</button>

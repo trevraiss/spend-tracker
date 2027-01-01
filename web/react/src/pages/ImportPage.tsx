@@ -9,6 +9,7 @@ import { AdminOnly } from '../components/AdminOnly';
 import { ImportFormatEditor } from '../components/ImportFormatEditor';
 import { ImportReview } from '../components/ImportReview';
 import { ImportFindings, ImportTransactions } from '../components/ImportTransactions';
+import { Loading } from '../components/Loading';
 import { importsKey, useAccounts, useImport } from '../queries';
 import { useServices } from '../services';
 
@@ -32,7 +33,7 @@ function LoadedImport({ id }: { id: number }) {
     const account = accounts.data.find((a) => a.id === item.data?.accountId);
     if (account) return <ImportSteps item={item.data} account={account} />;
   }
-  return item.isError || accounts.isError ? <p role="alert" className="error">We couldn't load this import.</p> : <p>Loading…</p>;
+  return item.isError || accounts.isError ? <p role="alert" className="error">We couldn't load this import.</p> : <Loading />;
 }
 
 function ImportSteps({ item, account }: { item: ApiSchemas['ImportResponse']; account: ApiSchemas['AccountResponse'] }) {

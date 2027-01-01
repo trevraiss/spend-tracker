@@ -4,10 +4,12 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import type { ApiSchemas } from '@spend-tracker/api-client';
 import { formatDate, formatMoney } from '@spend-tracker/domain';
 import { AppRuntime } from '../core/app-runtime';
+import { Loading } from './loading';
 
 /** Transactions, newest first and a page at a time. */
 @Component({
   selector: 'st-transaction-list',
+  imports: [Loading],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (rows().length > 0) {
@@ -37,7 +39,7 @@ import { AppRuntime } from '../core/app-runtime';
         </table>
       </div>
     } @else if (loading()) {
-      <p>Loading…</p>
+      <st-loading />
     } @else if (!failed()) {
       <p>{{ selected() ? 'This account has no transactions yet.' : 'No transactions yet.' }}</p>
     }

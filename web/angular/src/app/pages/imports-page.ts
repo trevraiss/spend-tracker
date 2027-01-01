@@ -4,19 +4,20 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { formatDateTime, importStatusLabel, importSummary, type ImportCounts, type ImportStatus } from '@spend-tracker/domain';
 import { AdminOnly } from '../components/admin-only';
+import { Loading } from '../components/loading';
 import { accountsResource } from '../core/accounts';
 import { injectCurrentUser } from '../core/current-user';
 import { importsResource } from '../core/imports';
 
 @Component({
   selector: 'st-import-list',
-  imports: [RouterLink],
+  imports: [Loading, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (imports.error() || accounts.error()) {
       <p role="alert" class="error">We couldn't load the imports.</p>
     } @else if (!imports.hasValue() || !accounts.hasValue()) {
-      <p>Loading…</p>
+      <st-loading />
     } @else if (imports.value().length === 0) {
       <p>No imports yet.</p>
     } @else {

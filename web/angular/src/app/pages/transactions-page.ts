@@ -2,12 +2,13 @@
 
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
+import { Loading } from '../components/loading';
 import { TransactionList } from '../components/transaction-list';
 import { accountsResource } from '../core/accounts';
 
 @Component({
   selector: 'st-transactions-page',
-  imports: [TransactionList],
+  imports: [Loading, TransactionList],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card">
@@ -15,7 +16,7 @@ import { accountsResource } from '../core/accounts';
       @if (accounts.error()) {
         <p role="alert" class="error">We couldn't load the accounts.</p>
       } @else if (!accounts.hasValue()) {
-        <p>Loading…</p>
+        <st-loading />
       } @else {
         <div class="field filter">
           <label for="account">Account</label>

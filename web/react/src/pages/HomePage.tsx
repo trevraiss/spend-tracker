@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { Loading } from '../components/Loading';
 import { useMe } from '../queries';
 
 export function HomePage() {
@@ -8,7 +9,7 @@ export function HomePage() {
   return (
     <section className="card">
       <h1>Spend Tracker</h1>
-      {me.isPending && <p>Loading…</p>}
+      {me.isPending && <Loading />}
       {me.isError && <p role="alert" className="error">We couldn't load your profile.</p>}
       {me.data && (
         <p>

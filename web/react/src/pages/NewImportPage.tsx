@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState, type SubmitEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AdminOnly } from '../components/AdminOnly';
+import { Loading } from '../components/Loading';
 import { importsKey, useAccounts } from '../queries';
 import { useServices } from '../services';
 
@@ -55,7 +56,7 @@ function NewImport() {
     setUploading(false);
   };
 
-  if (accounts.isPending) return <p>Loading…</p>;
+  if (accounts.isPending) return <Loading />;
   if (accounts.isError) return <p role="alert" className="error">We couldn't load the accounts.</p>;
   const open = accounts.data.filter((a) => !a.archived);
   if (open.length === 0) {

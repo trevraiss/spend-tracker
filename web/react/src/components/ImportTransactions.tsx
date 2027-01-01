@@ -3,6 +3,7 @@
 import type { ApiSchemas } from '@spend-tracker/api-client';
 import { count, formatDate, formatMoney, importSummary } from '@spend-tracker/domain';
 import { useImportTransactions } from '../queries';
+import { Loading } from './Loading';
 
 /** What was found in the file, and the rows that couldn't be read. */
 export function ImportFindings({ item, counts }: { item: ApiSchemas['ImportResponse']; counts: ApiSchemas['ImportCounts'] }) {
@@ -37,7 +38,7 @@ export function ImportTransactions({ id, total, currency }: { id: number; total:
   return (
     <section aria-labelledby="transactions-heading">
       <h2 id="transactions-heading">Transactions</h2>
-      {pages.isPending && <p>Loading…</p>}
+      {pages.isPending && <Loading />}
       {pages.isError && <p role="alert" className="error">We couldn't load the transactions.</p>}
       {rows.length > 0 && (
         <>
