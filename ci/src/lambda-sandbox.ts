@@ -36,7 +36,7 @@ export interface ServiceAnswer {
 export interface LambdaRun {
   /** Command line: [--lambda-image] <path-to-binary>. */
   readonly args: readonly string[];
-  /** The function's own settings, as its stack configures them. */
+  /** The function's own settings, as its stack configures them. `{stand-in}` becomes the stand-in server's address. */
   readonly environment: Readonly<Record<string, string>>;
   /** Events to send, one at a time. Built once the stand-in's address is known. */
   readonly events: (baseUrl: string) => readonly unknown[];
@@ -109,7 +109,7 @@ export async function runInLambda(run: LambdaRun): Promise<void> {
   events = run.events(`http://${address}`);
 
   const env: Record<string, string> = {
-    ...run.environment,
+    ...Object.fromEntries(Object.entries(run.environment).map(([name, value]) => [name, value.replace('{stand-in}', `http://${address}`)])),
     AWS_LAMBDA_FUNCTION_NAME: 'smoke-test',
     AWS_LAMBDA_FUNCTION_VERSION: '$LATEST',
     AWS_LAMBDA_FUNCTION_MEMORY_SIZE: '512',

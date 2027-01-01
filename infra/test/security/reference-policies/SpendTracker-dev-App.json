@@ -456,6 +456,29 @@
     }
   },
   {
+    "id": "ImporterDailyRatesAllowEventRuleSpendTrackerdevAppImporterFunction1E36AD485C96D73D",
+    "resourceType": "AWS::Lambda::Permission",
+    "policyType": {
+      "kind": "other"
+    },
+    "document": {
+      "Action": "lambda:InvokeFunction",
+      "FunctionName": {
+        "Fn::GetAtt": [
+          "ImporterFunction1808D876",
+          "Arn"
+        ]
+      },
+      "Principal": "events.amazonaws.com",
+      "SourceArn": {
+        "Fn::GetAtt": [
+          "ImporterDailyRates648875C2",
+          "Arn"
+        ]
+      }
+    }
+  },
+  {
     "id": "ImporterFileArrivedAllowEventRuleSpendTrackerdevAppImporterFunction1E36AD4809C219FF",
     "resourceType": "AWS::Lambda::Permission",
     "policyType": {

@@ -163,6 +163,7 @@ export class AppStack extends Stack {
         OriginVerify__SecretArn: originSecret.secretArn,
         Imports__Bucket: importsBucketName,
         Imports__KeyArn: props.dataKey.keyArn,
+        BaseCurrency: config.baseCurrency,
       },
     });
 
@@ -322,6 +323,7 @@ export class AppStack extends Stack {
 
     this.importerFunction = new Importer(this, 'Importer', {
       codeDir: props.artifacts.importerDir,
+      baseCurrency: config.baseCurrency,
       bucket: importsBucket,
       dataKey: props.dataKey,
       logsKey: props.logsKey,

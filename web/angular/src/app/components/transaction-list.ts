@@ -2,7 +2,7 @@
 
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import type { ApiSchemas } from '@spend-tracker/api-client';
-import { formatDate, formatMoney } from '@spend-tracker/domain';
+import { formatBaseAmount, formatDate, formatMoney } from '@spend-tracker/domain';
 import { AppRuntime } from '../core/app-runtime';
 import { Loading } from './loading';
 
@@ -32,7 +32,12 @@ import { Loading } from './loading';
                     <div class="muted">{{ nameOf(t.accountId) }}</div>
                   }
                 </td>
-                <td class="number nowrap">{{ money(t.amount, t.currency) }}</td>
+                <td class="number nowrap">
+                  {{ money(t.amount, t.currency) }}
+                  @if (t.inBase) {
+                    <div class="muted">{{ t.inBase }}</div>
+                  }
+                </td>
               </tr>
             }
           </tbody>
@@ -57,7 +62,7 @@ export class TransactionList {
   readonly accounts = input.required<readonly ApiSchemas['AccountResponse'][]>();
   readonly selected = input<ApiSchemas['AccountResponse']>();
 
-  protected readonly rows = signal<readonly ApiSchemas['Transaction'][]>([]);
+  protected readonly rows = signal<readonly (ApiSchemas['Transaction'] & { readonly inBase: string | undefined })[]>([]);
   protected readonly more = signal(false);
   protected readonly loading = signal(true);
   protected readonly failed = signal(false);
@@ -92,7 +97,7 @@ export class TransactionList {
     });
     if (request !== this.#request) return;
     if (page) {
-      this.rows.update((rows) => [...rows, ...page.transactions]);
+      this.rows.update((rows) => [...rows, ...page.transactions.map((t) => ({ ...t, inBase: formatBaseAmount(t, page.baseCurrency) }))]);
       this.more.set(page.more);
     }
     this.failed.set(!page);

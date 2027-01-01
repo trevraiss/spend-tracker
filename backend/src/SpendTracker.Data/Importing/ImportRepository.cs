@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using SpendTracker.Data.Audit;
+using SpendTracker.Data.ExchangeRates;
 
 namespace SpendTracker.Data.Importing;
 
@@ -69,6 +70,9 @@ public interface IImportStore
     /// <param name="cancellationToken">Cancels the request.</param>
     Task<ImportChangeOutcome> CommitAsync(long id, IReadOnlyCollection<long> skip, long userId, CancellationToken cancellationToken = default);
 
+    /// <summary>Whether any of the import's transactions has no amount in the base currency yet, for want of an exchange rate.</summary>
+    Task<bool> NeedsRatesAsync(long id, CancellationToken cancellationToken = default);
+
     /// <summary>Gives up on an import that isn't finished, and deletes its transactions.</summary>
     Task<ImportChangeOutcome> CancelAsync(long id, long userId, CancellationToken cancellationToken = default);
 
@@ -76,7 +80,7 @@ public interface IImportStore
     Task<ImportChangeOutcome> RollBackAsync(long id, long userId, CancellationToken cancellationToken = default);
 }
 
-public sealed class ImportRepository(ISqlDatabase database) : IImportStore
+public sealed class ImportRepository(ISqlDatabase database, BaseCurrency baseCurrency) : IImportStore
 {
     /// <summary>Keeps a page of long descriptions within the Data API's 1 MB limit.</summary>
     public const int PageSize = 200;
@@ -246,6 +250,7 @@ public sealed class ImportRepository(ISqlDatabase database) : IImportStore
 
                 await transaction.ExecuteAsync(
                     Sql.Of($"UPDATE transactions SET state = 'committed' WHERE import_batch_id = {id}"), token).ConfigureAwait(false);
+                await ExchangeRateRepository.ConvertAsync(transaction, baseCurrency, Sql.Of($"t.import_batch_id = {id}"), token).ConfigureAwait(false);
                 await transaction.ExecuteAsync(
                     Sql.Of($"""
                         UPDATE import_batches
@@ -267,6 +272,10 @@ public sealed class ImportRepository(ISqlDatabase database) : IImportStore
             },
             cancellationToken);
     }
+
+    public async Task<bool> NeedsRatesAsync(long id, CancellationToken cancellationToken = default) =>
+        (await database.QueryAsync(
+            Sql.Of($"SELECT id FROM transactions WHERE import_batch_id = {id} AND amount_base IS NULL LIMIT 1"), cancellationToken).ConfigureAwait(false)).Count > 0;
 
     public Task<ImportChangeOutcome> CancelAsync(long id, long userId, CancellationToken cancellationToken = default) =>
         DiscardAsync(

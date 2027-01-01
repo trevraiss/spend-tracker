@@ -113,6 +113,19 @@ public sealed class ImportEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Commit_FetchesRatesOnlyIfTheyAreMissing_AndSucceedsEvenIfThatFails()
+    {
+        await SendAsync(HttpMethod.Post, "/3/commit", """{"skip":[]}""");
+        Assert.Equal(0, Importer.RefreshesAsked);
+
+        for (var asked = 1; asked <= 2; asked++)
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Post, $"/{InMemoryImportStore.NoRateId}/commit", """{"skip":[]}""")).Status);
+            Assert.Equal(asked, Importer.RefreshesAsked);
+        }
+    }
+
+    [Fact]
     public async Task Commit_RefusesOtherTransactions()
     {
         var (status, problem) = await SendAsync(HttpMethod.Post, "/3/commit", """{"skip":[10]}""");

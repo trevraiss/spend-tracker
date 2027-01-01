@@ -2,6 +2,7 @@
 
 using SpendTracker.Data;
 using SpendTracker.Data.Accounts;
+using SpendTracker.Data.ExchangeRates;
 using SpendTracker.Data.Importing;
 using SpendTracker.Migrator;
 
@@ -18,7 +19,7 @@ public sealed class ImportRepositoryTests(MySqlServer server) : IClassFixture<My
     public async Task Start_RecordsTheImport_AndReplacesOneWhoseFileNeverArrived()
     {
         var (database, userId, accountId) = await SetUpAsync("Replace");
-        var imports = new ImportRepository(database);
+        var imports = new ImportRepository(database, new BaseCurrency("AUD"));
 
         var first = await imports.StartAsync(accountId, "Käive 🛒.csv", userId, Token);
         var second = await imports.StartAsync(accountId, "again.csv", userId, Token);
@@ -44,7 +45,7 @@ public sealed class ImportRepositoryTests(MySqlServer server) : IClassFixture<My
     public async Task Start_IsRefusedWhileAnotherImportIsUnfinished(string status, bool allowed)
     {
         var (database, userId, accountId) = await SetUpAsync(status);
-        var imports = new ImportRepository(database);
+        var imports = new ImportRepository(database, new BaseCurrency("AUD"));
         var first = await imports.StartAsync(accountId, "a.csv", userId, Token);
         await database.ExecuteAsync(Sql.Of($"UPDATE import_batches SET status = {status} WHERE id = {first.ImportId}"), Token);
 
@@ -59,7 +60,7 @@ public sealed class ImportRepositoryTests(MySqlServer server) : IClassFixture<My
     public async Task Start_AtTheSameTime_LeavesOneUnfinishedImport()
     {
         var (database, userId, accountId) = await SetUpAsync("Race");
-        var imports = new ImportRepository(database);
+        var imports = new ImportRepository(database, new BaseCurrency("AUD"));
 
         await Task.WhenAll(Enumerable.Range(0, 5).Select(i => imports.StartAsync(accountId, $"{i}.csv", userId, Token)));
 
@@ -72,7 +73,7 @@ public sealed class ImportRepositoryTests(MySqlServer server) : IClassFixture<My
     public async Task Start_IsRefusedForAnUnknownOrArchivedAccount()
     {
         var (database, userId, accountId) = await SetUpAsync("Archived");
-        var imports = new ImportRepository(database);
+        var imports = new ImportRepository(database, new BaseCurrency("AUD"));
         await new AccountRepository(database).SetArchivedAsync(accountId, archived: true, userId, Token);
 
         Assert.Equal(StartImportOutcome.ArchivedAccount, (await imports.StartAsync(accountId, "a.csv", userId, Token)).Outcome);

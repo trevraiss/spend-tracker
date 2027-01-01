@@ -11,6 +11,7 @@ using SpendTracker.Api.Importing;
 using SpendTracker.Api.Security;
 using SpendTracker.Data;
 using SpendTracker.Data.Accounts;
+using SpendTracker.Data.ExchangeRates;
 using SpendTracker.Data.Importing;
 using SpendTracker.Data.Transactions;
 using SpendTracker.Data.Users;
@@ -51,6 +52,7 @@ internal static class ApiSetup
         services.AddSingleton<ISqlExecutor>(static sp => sp.GetRequiredService<ISqlDatabase>());
         services.AddSingleton<IUserDirectory, UserRepository>();
         services.AddSingleton<IAccountStore, AccountRepository>();
+        services.AddSingleton(static sp => new BaseCurrency(sp.GetRequiredService<IConfiguration>()["BaseCurrency"] ?? ""));
         services.AddSingleton<IImportStore, ImportRepository>();
         services.AddSingleton<ITransactionStore, TransactionRepository>();
         services.AddSingleton<IImportUploads>(static sp =>

@@ -57,6 +57,10 @@ internal sealed class E2eImports(IAccountStore accounts)
         return Task.CompletedTask;
     }
 
+    public Task RefreshRatesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task<bool> NeedsRatesAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
     public Task<byte[]?> ReadAsync(string key, string version, CancellationToken cancellationToken)
     {
         lock (_lock)
@@ -151,13 +155,14 @@ internal sealed class E2eImports(IAccountStore accounts)
             [
                 .. _batches.Where(b => b.Status == ImportStatus.Committed && (accountId is null || b.Account.Id == accountId))
                     .SelectMany(static b => b.Transactions.Select(t => new Transaction(
-                        t.Id, b.Account.Id, t.Staged.Source.Date, t.Staged.Source.Description, t.Staged.Source.Amount, b.Account.Details.Currency)))
+                        t.Id, b.Account.Id, t.Staged.Source.Date, t.Staged.Source.Description, t.Staged.Source.Amount, b.Account.Details.Currency,
+                        InBaseCurrency(t.Staged.Source.Amount, b.Account.Details.Currency))))
                     .Where(t => after is not { } last || t.Date < last.Date || (t.Date == last.Date && t.Id < last.Id))
                     .OrderByDescending(static t => t.Date).ThenByDescending(static t => t.Id)
                     .Take(TransactionRepository.PageSize + 1),
             ];
             return Task.FromResult(new TransactionPage(
-                [.. found.Take(TransactionRepository.PageSize)], found.Length > TransactionRepository.PageSize));
+                [.. found.Take(TransactionRepository.PageSize)], found.Length > TransactionRepository.PageSize, "AUD"));
         }
     }
 
@@ -255,6 +260,14 @@ internal sealed class E2eImports(IAccountStore accounts)
     private void StartImporter(ImporterEvent request) =>
         _ = Task.Run(() => new ImportHandler(this, this, static line => Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"importer: {line}")))
             .HandleAsync(request, CancellationToken.None));
+
+    /// <summary>One made-up rate. Other currencies have none.</summary>
+    private static decimal? InBaseCurrency(decimal amount, string currency) => currency switch
+    {
+        "AUD" => amount,
+        "EUR" => amount * 1.6m,
+        _ => null,
+    };
 
     private Batch? Find(long id) => _batches.Find(b => b.Id == id);
 

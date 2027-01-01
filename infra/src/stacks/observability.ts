@@ -67,7 +67,7 @@ export class ObservabilityStack extends Stack {
     }).addAlarmAction(notify);
 
     new Alarm(this, 'ImporterErrors', {
-      alarmDescription: 'The importer failed to read a bank file. It is retried twice.',
+      alarmDescription: 'The importer failed to read a bank file or to fetch exchange rates. It is retried twice.',
       metric: props.importerFunction.metricErrors({ period: fiveMinutes }),
       threshold: 1,
       evaluationPeriods: 1,

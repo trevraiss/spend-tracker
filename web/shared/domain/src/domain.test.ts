@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from 'vitest';
-import { formatMoney, isCurrencyCode, shortCommit } from './index';
+import { formatBaseAmount, formatMoney, isCurrencyCode, shortCommit } from './index';
 
 describe('formatMoney', () => {
   it('formats AUD and EUR the same way in both apps', () => {
@@ -13,6 +13,16 @@ describe('formatMoney', () => {
     expect(() => formatMoney(1, 'aud')).toThrow(RangeError);
     expect(() => formatMoney(1, 'AUDD')).toThrow(RangeError);
   });
+});
+
+describe('formatBaseAmount', () => {
+  it.each([
+    ['EUR', -4.625, '≈ -$4.63 AUD'],
+    ['USD', 1000, '≈ $1,000.00 AUD'],
+    ['VND', null, 'No exchange rate'],
+    ['AUD', 10, undefined],
+    ['AUD', null, undefined],
+  ])('describes a transaction in %s', (currency, baseAmount, expected) => expect(formatBaseAmount({ currency, baseAmount }, 'AUD')).toBe(expected));
 });
 
 describe('isCurrencyCode', () => {

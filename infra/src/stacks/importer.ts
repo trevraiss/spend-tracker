@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Reads uploaded bank files in the background (ADR-0024). S3 tells EventBridge about each new file, which starts the
-// importer; the API starts it again when an admin chooses a format. Part of the App stack.
+// importer; the API starts it again when an admin chooses a format. It also fetches exchange rates every working day
+// (ADR-0004). Part of the App stack.
 
 import { Aws, Duration, RemovalPolicy, Stack } from 'aws-cdk-lib';
-import { Rule } from 'aws-cdk-lib/aws-events';
+import { Rule, RuleTargetInput, Schedule } from 'aws-cdk-lib/aws-events';
 import { LambdaFunction as LambdaTarget } from 'aws-cdk-lib/aws-events-targets';
 import { PolicyDocument, PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import type { IKey } from 'aws-cdk-lib/aws-kms';
@@ -18,6 +19,8 @@ import { databaseName } from './data.ts';
 export interface ImporterProps {
   /** Directory holding the importer's Native AOT `bootstrap` binary. */
   readonly codeDir: string;
+  /** What amounts are converted to. */
+  readonly baseCurrency: string;
   readonly bucket: Bucket;
   readonly dataKey: IKey;
   readonly logsKey: IKey;
@@ -69,7 +72,7 @@ export class Importer extends Construct {
     });
 
     this.function = new LambdaFunction(this, 'Function', {
-      description: 'Spend Tracker importer: reads uploaded bank files',
+      description: 'Spend Tracker importer: reads uploaded bank files and fetches exchange rates',
       runtime: Runtime.PROVIDED_AL2023,
       architecture: Architecture.ARM_64,
       handler: 'bootstrap',
@@ -86,6 +89,8 @@ export class Importer extends Construct {
         Database__SecretArn: props.appSecret.secretArn,
         Database__Name: databaseName,
         Imports__Bucket: props.bucket.bucketName,
+        BaseCurrency: props.baseCurrency,
+        ExchangeRates__Folder: 'https://www.ecb.europa.eu/stats/eurofxref/',
       },
     });
 
@@ -99,6 +104,11 @@ export class Importer extends Construct {
         detail: { bucket: { name: [props.bucket.bucketName] }, object: { key: [{ prefix: 'imports/' }] } },
       },
       targets: [new LambdaTarget(this.function)],
+    });
+    new Rule(this, 'DailyRates', {
+      description: 'Fetches exchange rates on working days, after the ECB publishes them at about 16:00 Frankfurt time',
+      schedule: Schedule.cron({ minute: '30', hour: '16', weekDay: 'MON-FRI' }),
+      targets: [new LambdaTarget(this.function, { event: RuleTargetInput.fromObject({ refreshRates: true }) })],
     });
 
     const stack = Stack.of(this);

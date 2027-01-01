@@ -30,9 +30,7 @@ public sealed class ImportHandler(IImportReadStore imports, IUploadedFiles files
         }
         catch (Exception error)
         {
-            // Lambda logs whatever is thrown, and a database error's message can quote a value from the file.
-            log($"Failed: {error.GetType().Name}{Environment.NewLine}{error.StackTrace}");
-            throw new ImporterFailedException(error.GetType().Name);
+            throw ImporterFailedException.Report(error, log);
         }
     }
 
@@ -140,5 +138,15 @@ public sealed class ImportHandler(IImportReadStore imports, IUploadedFiles files
 
 /// <summary>Tells Lambda to try again. Says only what kind of error it was.</summary>
 #pragma warning disable CA1032 // Always carries the kind of error.
-public sealed class ImporterFailedException(string kind) : Exception($"The importer failed ({kind}).");
+public sealed class ImporterFailedException(string kind) : Exception($"The importer failed ({kind}).")
+{
+    /// <summary>Lambda logs whatever is thrown, and a database error's message can quote a value from the file.</summary>
+    public static ImporterFailedException Report(Exception error, Action<string> log)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        ArgumentNullException.ThrowIfNull(log);
+        log($"Failed: {error.GetType().Name}{Environment.NewLine}{error.StackTrace}");
+        return new ImporterFailedException(error.GetType().Name);
+    }
+}
 #pragma warning restore CA1032

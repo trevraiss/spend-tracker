@@ -19,6 +19,18 @@ export function formatMoney(amount: number, currency: string, locale = 'en-AU'):
   }).format(amount);
 }
 
+/**
+ * A transaction's amount in the household's base currency, e.g. "≈ -$7.40 AUD", or undefined if it's in that currency
+ * already. Names the currency, because several share a symbol.
+ */
+export function formatBaseAmount(
+  transaction: { readonly currency: string; readonly baseAmount: number | null },
+  baseCurrency: string,
+): string | undefined {
+  if (transaction.currency === baseCurrency) return undefined;
+  return transaction.baseAmount === null ? 'No exchange rate' : `≈ ${formatMoney(transaction.baseAmount, baseCurrency)} ${baseCurrency}`;
+}
+
 /** Shortens a commit SHA for display; "local" builds stay as they are. */
 export function shortCommit(commit: string): string {
   return /^[0-9a-f]{40}$/.test(commit) ? commit.slice(0, 7) : commit;

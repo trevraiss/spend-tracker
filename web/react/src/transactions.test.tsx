@@ -15,14 +15,14 @@ const everyday = {
   openingBalance: null, openingBalanceDate: null, archived: false,
 };
 const old = { ...everyday, id: 2, name: 'Old card', currency: 'EUR', archived: true };
-const salary = { id: 12, accountId: 1, date: '2026-01-31', description: 'SALARY', amount: 2000, currency: 'AUD' };
-const cafe = { id: 11, accountId: 2, date: '2026-01-30', description: 'CAFE', amount: -4.5, currency: 'EUR' };
-const book = { id: 10, accountId: 1, date: '2026-01-29', description: 'BOOK', amount: -12, currency: 'AUD' };
+const salary = { id: 12, accountId: 1, date: '2026-01-31', description: 'SALARY', amount: 2000, currency: 'AUD', baseAmount: 2000 };
+const cafe = { id: 11, accountId: 2, date: '2026-01-30', description: 'CAFE', amount: -4.5, currency: 'EUR', baseAmount: -7.4 };
+const book = { id: 10, accountId: 1, date: '2026-01-29', description: 'BOOK', amount: -12, currency: 'AUD', baseAmount: -12 };
 
 type Query = { accountId?: number; afterId?: number };
 const answer = ({ accountId, afterId }: Query) => {
-  if (accountId === 2) return { transactions: [cafe], more: false };
-  return afterId === undefined ? { transactions: [salary, cafe], more: true } : { transactions: [book], more: false };
+  if (accountId === 2) return { transactions: [cafe], more: false, baseCurrency: 'AUD' };
+  return afterId === undefined ? { transactions: [salary, cafe], more: true, baseCurrency: 'AUD' } : { transactions: [book], more: false, baseCurrency: 'AUD' };
 };
 
 const renderAt = (path: string, list: (query: Query) => unknown = answer) => {
@@ -55,7 +55,8 @@ describe('transactions', () => {
     const { asked } = renderAt('/transactions');
 
     const row = await screen.findByRole('row', { name: /CAFE/ });
-    for (const expected of ['30 Jan 2026', 'Old card', '-€4.50']) expect(row.textContent).toContain(expected);
+    for (const expected of ['30 Jan 2026', 'Old card', '-€4.50', '≈ -$7.40 AUD']) expect(row.textContent).toContain(expected);
+    expect(screen.getByRole('row', { name: /SALARY/ }).textContent).not.toContain('≈');
     fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
 
     await screen.findByRole('row', { name: /BOOK/ });
@@ -91,7 +92,7 @@ describe('transactions', () => {
   });
 
   it('says when there are none', async () => {
-    renderAt('/transactions?account=1', () => ({ transactions: [], more: false }));
+    renderAt('/transactions?account=1', () => ({ transactions: [], more: false, baseCurrency: 'AUD' }));
 
     expect(await screen.findByText('This account has no transactions yet.')).toBeDefined();
   });

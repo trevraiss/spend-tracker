@@ -2,6 +2,7 @@
 
 using SpendTracker.Data;
 using SpendTracker.Data.Accounts;
+using SpendTracker.Data.ExchangeRates;
 using SpendTracker.Data.Transactions;
 using SpendTracker.Migrator;
 
@@ -85,7 +86,7 @@ public sealed class TransactionRepositoryTests(MySqlServer server) : IClassFixtu
         var database = server.As("app", Password);
         var account = await new AccountRepository(database).CreateAsync(
             new AccountDetails(accountName, null, AccountType.Transaction, "AUD", OpeningBalance: null), userId, Token);
-        return new Household(admin, new TransactionRepository(database), userId, account.Id);
+        return new Household(admin, new TransactionRepository(database, new BaseCurrency("AUD")), userId, account.Id);
     }
 
     private sealed record Household(ISqlDatabase Admin, TransactionRepository Transactions, long UserId, long AccountId)

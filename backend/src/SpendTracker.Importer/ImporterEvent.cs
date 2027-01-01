@@ -5,12 +5,14 @@ using System.Text.Json.Serialization;
 namespace SpendTracker.Importer;
 
 /// <summary>
-/// Why the importer was started: S3 stored a file (an EventBridge event, with <paramref name="Detail"/>), or an admin
-/// chose a format (from the API, with <paramref name="ImportId"/>).
+/// Why the importer was started: S3 stored a file (an EventBridge event, with <paramref name="Detail"/>), an admin
+/// chose a format (from the API, with <paramref name="ImportId"/>), or exchange rates are needed (from the daily
+/// schedule or the API, with <paramref name="RefreshRates"/>).
 /// </summary>
 public sealed record ImporterEvent(
     [property: JsonPropertyName("importId")] long? ImportId = null,
-    [property: JsonPropertyName("detail")] ObjectCreated? Detail = null);
+    [property: JsonPropertyName("detail")] ObjectCreated? Detail = null,
+    [property: JsonPropertyName("refreshRates")] bool RefreshRates = false);
 
 /// <summary>The parts of S3's "Object Created" event that are used. Names are fixed by AWS.</summary>
 public sealed record ObjectCreated([property: JsonPropertyName("object")] StoredFile File);

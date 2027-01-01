@@ -11,6 +11,9 @@ internal interface IImporterStarter
 {
     /// <summary>Asks the importer to read a file with its new format, without waiting for it.</summary>
     Task StartAsync(long importId, CancellationToken cancellationToken);
+
+    /// <summary>Asks the importer to fetch exchange rates now, without waiting for it.</summary>
+    Task RefreshRatesAsync(CancellationToken cancellationToken);
 }
 
 /// <param name="client">Calls Lambda.</param>
@@ -21,13 +24,18 @@ internal sealed class LambdaImporterStarter(IAmazonLambda client, string functio
         ? name
         : throw new OptionsValidationException("Imports", typeof(LambdaImporterStarter), ["Imports:ImporterFunction is required."]);
 
-    public Task StartAsync(long importId, CancellationToken cancellationToken) => client.InvokeAsync(
+    public Task StartAsync(long importId, CancellationToken cancellationToken) =>
+        InvokeAsync(string.Create(CultureInfo.InvariantCulture, $$"""{"importId":{{importId}}}"""), cancellationToken);
+
+    public Task RefreshRatesAsync(CancellationToken cancellationToken) => InvokeAsync("""{"refreshRates":true}""", cancellationToken);
+
+    private Task<InvokeResponse> InvokeAsync(string payload, CancellationToken cancellationToken) => client.InvokeAsync(
         new InvokeRequest
         {
             FunctionName = function,
             // Lambda answers once it has queued the event, and retries it if the importer fails.
             InvocationType = InvocationType.Event,
-            Payload = string.Create(CultureInfo.InvariantCulture, $$"""{"importId":{{importId}}}"""),
+            Payload = payload,
         },
         cancellationToken);
 }

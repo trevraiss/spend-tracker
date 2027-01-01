@@ -23,7 +23,7 @@ public sealed class TransactionEndpointTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal(
-            """{"transactions":[{"id":12,"accountId":1,"date":"2026-01-31","description":"SALARY","amount":2000,"currency":"AUD"},{"id":11,"accountId":1,"date":"2026-01-30","description":"CAFE","amount":-4.5,"currency":"AUD"}],"more":true}""",
+            """{"transactions":[{"id":12,"accountId":1,"date":"2026-01-31","description":"SALARY","amount":2000,"currency":"AUD","baseAmount":2000},{"id":11,"accountId":1,"date":"2026-01-30","description":"CAFE","amount":-4.5,"currency":"EUR","baseAmount":null}],"more":true,"baseCurrency":"AUD"}""",
             body);
         Assert.Equal((false, null, null), Store.LastRequest);
     }
