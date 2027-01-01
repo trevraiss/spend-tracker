@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Amazon.Runtime;
 using SpendTracker.Api.Importing;
 using SpendTracker.Data.Accounts;
 using SpendTracker.Data.Importing;
@@ -14,6 +15,9 @@ internal sealed class InMemoryImportStore(IAccountStore accounts) : IImportStore
 {
     public const long MissingId = 404;
     public const long WrongStatusId = 409;
+
+    /// <summary>Has a transaction in a currency with no rate yet.</summary>
+    public const long NoRateId = 503;
 
     private static readonly ImportFormatDocument SampleFormat = new(
         "utf-8", ",", "\"", 0, HasHeader: true, "d/M/yyyy", ".", null,
@@ -76,6 +80,8 @@ internal sealed class InMemoryImportStore(IAccountStore accounts) : IImportStore
     public Task<ImportChangeOutcome> CommitAsync(long id, IReadOnlyCollection<long> skip, long userId, CancellationToken cancellationToken = default) =>
         skip.All(static t => t == 11) ? ChangeAsync(id) : Task.FromResult(ImportChangeOutcome.UnknownTransaction);
 
+    public Task<bool> NeedsRatesAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult(id == NoRateId);
+
     public Task<ImportChangeOutcome> CancelAsync(long id, long userId, CancellationToken cancellationToken = default) => ChangeAsync(id);
 
     public Task<ImportChangeOutcome> RollBackAsync(long id, long userId, CancellationToken cancellationToken = default) => ChangeAsync(id);
@@ -103,6 +109,12 @@ internal sealed class FakeImporterStarter : IImporterStarter
     public const long FailingId = 500;
 
     public List<long> Started { get; } = [];
+
+    /// <summary>How often rates were asked for. Every second time fails.</summary>
+    public int RefreshesAsked { get; private set; }
+
+    public Task RefreshRatesAsync(CancellationToken cancellationToken) =>
+        ++RefreshesAsked % 2 == 0 ? throw new AmazonClientException("Test failure.") : Task.CompletedTask;
 
     public Task StartAsync(long importId, CancellationToken cancellationToken)
     {

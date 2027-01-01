@@ -37,7 +37,7 @@ flowchart LR
     EB[EventBridge]
     SFN[Importer Lambda<br/>reads bank files]
     BR[Amazon Bedrock<br/>Claude Haiku-class]
-    FX[FX rates workflow<br/>daily schedule]
+    FX[FX rates, in the importer<br/>daily schedule]
     DAPI[RDS Data API]
     subgraph VPC["VPC: isolated subnets, no IGW/NAT"]
       AUR[(Aurora MySQL<br/>Serverless v2, auto-pause)]
@@ -88,7 +88,7 @@ flowchart LR
 | DB access | **RDS Data API** via `AWSSDK.RDSDataService`, behind a thin `ISqlExecutor` abstraction with hand-written, parameterised SQL in repository classes | Two DB users: the cluster admin, used only by the migrator at deploy, and `app` (DML on the app schema only). Each has its own Secrets Manager secret. There's no EF Core provider for the Data API, so we don't use an ORM. |
 | Object storage | S3 | `web` bucket (private, OAC) and `imports` bucket (SSE-KMS with bucket key, Block Public Access, TLS-only policy, versioning, lifecycle expiry after `rawFileRetentionDays`). |
 | AI | Amazon Bedrock, Claude Haiku-class model (model ID configurable) | Called directly from Step Functions with the optimised `bedrock:invokeModel` integration. Can be turned off. Region can be configured, and cross-region inference profiles are supported. |
-| FX rates | ECB euro foreign exchange reference rates (daily XML; history CSV for backfill) | No API key needed. Cross rates are worked out through EUR. |
+| FX rates | ECB euro foreign exchange reference rates (90-day XML; the whole history on the first run) | No API key needed. Cross rates are worked out through EUR ([ADR-0004](adr/0004-ecb-reference-rates.md)). |
 | Email | Cognito default email (invites, MFA resets) | Good enough for household volume. Optional SES for a custom sender domain, and later for alerts. |
 | Observability | CloudWatch Logs (30-day retention), metrics, alarms; CloudTrail; AWS Budgets | An SNS topic for alarms is subscribed to `alarmEmail`. |
 | IaC | AWS CDK v2, TypeScript | Stacks listed in §9. CDK stays in TypeScript as agreed earlier, because the frontends already need Node. CDK also supports C# if you'd rather have one backend language. |
@@ -182,7 +182,8 @@ import_batches   (id PK, account_id FK, original_filename, file_version, file_sh
 transactions     (id PK, account_id FK, import_batch_id FK,
                   posted_date DATE, description_raw, description_norm,
                   amount DECIMAL(19,4), currency CHAR(3),          -- original, signed (debit < 0)
-                  amount_base DECIMAL(19,4), fx_rate DECIMAL(19,10), fx_rate_date DATE,
+                  amount_base DECIMAL(19,4) NULL, base_currency CHAR(3) NULL,     -- NULL until there's a rate
+                  fx_rate DECIMAL(19,10) NULL, fx_rate_date DATE NULL,
                   balance DECIMAL(19,4) NULL, bank_reference NULL,
                   dedupe_hash CHAR(64), dup_of_transaction_id NULL,
                   state ENUM('staged','committed'),          -- rolling back deletes the rows
@@ -208,8 +209,8 @@ rules            (id PK, priority INT, match_type ENUM('equals','contains','star
 budgets          (id PK, category_id FK, period ENUM('monthly'), amount DECIMAL(19,4),
                   effective_from DATE, effective_to DATE NULL)
 
-fx_rates         (rate_date DATE, quote_currency CHAR(3), rate_per_eur DECIMAL(19,10),
-                  source ENUM('ecb','manual'), PK(rate_date, quote_currency, source))
+fx_rates         (quote_currency CHAR(3), rate_date DATE, rate_per_eur DECIMAL(19,10),
+                  PK(quote_currency, rate_date))           -- source ('ecb' or 'manual') comes with manual rates
 
 settings         (key PK, value JSON)          -- base_currency, thresholds, session timeout ...
 audit_log        (id PK, at, user_id NULL, action, entity_type, entity_id, detail JSON)
@@ -221,7 +222,7 @@ schema_migrations(version PK, name, checksum, applied_at)   -- checksum: a chang
 - **One unfinished import per account.** Starting another is refused, unless the first is still waiting for its file. That one is cancelled and replaced, so a failed upload can be tried again. The account's row is locked while this is checked.
 - **Dedupe hash.** `sha256(account_id | posted_date | amount | description_norm | n)`, where `n` is the position of that row among identical rows in the same file. Two genuine identical coffees on the same day are both kept, and re-importing an overlapping file doesn't create duplicates. An overlapping file that was skipped this way isn't remembered: if the earlier import is undone, the later file has to be imported again to bring those rows back.
 - **Currency.** An account's currency can't change while it has transactions, or an import that has been read.
-- **Converting to base currency.** `amount_base = amount × (rate_per_eur[base] / rate_per_eur[currency])` for the most recent `rate_date ≤ posted_date`. Manual rates take precedence over ECB rates. EUR has an implied rate of 1.
+- **Converting to base currency.** `amount_base = amount × (rate_per_eur[base] / rate_per_eur[currency])` for the most recent `rate_date ≤ posted_date` that has both rates, at most 10 days earlier. Without one, `amount_base` stays empty. EUR is stored with a rate of 1. Once manual rates are built, they take precedence. The base currency comes from the deployment config, and `base_currency` records what each amount is in, so amounts are converted again if it changes.
 - **Reports** are SQL aggregates over committed transactions, grouped by month and category. Indexes cover these queries. At household scale (≤ 200k rows), we don't need summary tables in v1.
 - **Visibility.** Every query goes through a repository-layer `visibleAccounts(user)` filter. In v1 it returns all accounts, so private accounts can be added later without touching individual queries.
 - **Transactions list.** `GET /transactions` returns committed transactions, newest first, 200 at a time. The next page starts after the date and ID of the last row, not at a row number, so a page never sorts the table, and an import or undo in between can't repeat or skip other rows. Members can read it. So far it filters by account only; the other filters in FR-6.3 come with categories.
@@ -299,10 +300,11 @@ The page checks the import every two seconds while the file is on its way or bei
 Convert to upper case. Remove card masks (`\d{4}[X*]{4,}\d{4}` and similar), digit runs of 5 or more, dates and times, and `REF:`/`RRN:` tokens. Collapse whitespace. Keep the raw description for display. Location and country codes stay, because guessing at them could merge different shops. These rules feed the dedupe hash, so changing them means working out every stored hash again.
 
 ## 6. FX rates workflow
-- **EventBridge Scheduler** runs every day at 17:00 CET, after ECB publishes.
-- A Lambda fetches the ECB daily XML (or the history file on first deploy) and upserts `fx_rates` through the Data API.
-- If the base currency or any account currency isn't covered by ECB, the admin is warned and can enter manual rates in Settings.
-- When a rate arrives for a date that previously used a fallback (e.g. a backfill), the affected `amount_base` values are recalculated.
+See [ADR-0004](adr/0004-ecb-reference-rates.md).
+- An **EventBridge rule** starts the importer at 16:30 UTC on working days, after the ECB publishes. The API also starts it when a committed import has transactions without a rate.
+- It downloads the ECB's 90-day file, or the whole history if nothing recent is stored, and upserts `fx_rates` through the Data API.
+- In the same transaction, it converts committed transactions dated from the first new or changed rate on, and any without a base amount.
+- Transactions in a currency the ECB doesn't cover show "No exchange rate". Warning the admin and entering manual rates in Settings (FR-2.5) isn't built yet.
 
 ## 7. Security design
 
@@ -415,7 +417,6 @@ spend-tracker/
 │  ├─ src/
 │  │  ├─ SpendTracker.Api/          ASP.NET Core Minimal API (Lambda + local Kestrel)
 │  │  ├─ SpendTracker.Pipeline/     parse, match, ai-apply, transfers handlers
-│  │  ├─ SpendTracker.Fx/           ECB fetch + store handlers
 │  │  ├─ SpendTracker.Migrator/     embedded .sql migrations + custom resource handler
 │  │  ├─ SpendTracker.Domain/       normalisation, fuzzy matching, money/FX, rules
 │  │  └─ SpendTracker.Data/         ISqlExecutor (Data API + MySqlConnector), repositories
@@ -475,7 +476,7 @@ Native AOT has to be compiled on Linux for the target architecture. Deployable b
 | `Migrations` | Migrator Lambda and its custom resource: schema, the `app` database login, the first admin's row | Stateless |
 | `App` | API Lambda, HTTP API, Cognito app client, web bucket, CloudFront, runtime `config.json` | Stateless |
 | `Observability` | Alarm topic and alarms, budget, CloudTrail | Stateless |
-| `Workflows` | Scheduler, and Step Functions if the AI stage needs it | Comes with FX rates |
+| `Workflows` | Step Functions, if the AI stage needs it | Not built. The FX schedule is part of `App`, with the importer |
 | `Edge` | WAF and ACM certificate in us-east-1 (`customDomain`, `enableWaf`) | Not built yet; synth refuses those settings until it is |
 
 The API, the app client and CloudFront share the `App` stack because they reference each other: the app client registers CloudFront's URLs, CloudFront routes `/api/*` to the HTTP API, and the API's JWT authorizer accepts only that app client. As separate stacks that would be a circular dependency.

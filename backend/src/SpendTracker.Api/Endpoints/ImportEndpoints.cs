@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Security.Claims;
+using Amazon.Runtime;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using SpendTracker.Api.Importing;
@@ -118,10 +119,34 @@ internal static class ImportEndpoints
     }
 
     private static async Task<Results<NoContent, ValidationProblem, NotFound, ProblemHttpResult>> Commit(
-        long id, CommitImportRequest request, ClaimsPrincipal user, [FromServices] IImportStore imports, CancellationToken cancellationToken) =>
-        request.Skip.Count > MaximumSkipped
-            ? Problem("skip", "Too many possible duplicates to leave out. Check how the file was read.")
-            : ToResult(await imports.CommitAsync(id, request.Skip, user.UserId(), cancellationToken).ConfigureAwait(false));
+        long id,
+        CommitImportRequest request,
+        ClaimsPrincipal user,
+        [FromServices] IImportStore imports,
+        [FromServices] IImporterStarter importer,
+        CancellationToken cancellationToken)
+    {
+        if (request.Skip.Count > MaximumSkipped)
+        {
+            return Problem("skip", "Too many possible duplicates to leave out. Check how the file was read.");
+        }
+
+        var outcome = await imports.CommitAsync(id, request.Skip, user.UserId(), cancellationToken).ConfigureAwait(false);
+        if (outcome == ImportChangeOutcome.Done && await imports.NeedsRatesAsync(id, cancellationToken).ConfigureAwait(false))
+        {
+            try
+            {
+                // Otherwise the first import in a new deployment would wait a day for its rates.
+                await importer.RefreshRatesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (AmazonClientException)
+            {
+                // The import is final either way, and the daily refresh will convert it.
+            }
+        }
+
+        return ToResult(outcome);
+    }
 
     private static async Task<Results<NoContent, ValidationProblem, NotFound, ProblemHttpResult>> Cancel(
         long id, ClaimsPrincipal user, [FromServices] IImportStore imports, CancellationToken cancellationToken) =>

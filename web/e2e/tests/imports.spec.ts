@@ -3,19 +3,19 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 
-async function addAccount(page: Page, name: string): Promise<void> {
+async function addAccount(page: Page, name: string, currency = 'AUD'): Promise<void> {
   await page.getByRole('link', { name: 'Accounts' }).click();
   await page.getByRole('link', { name: 'Add account' }).click();
   await page.getByLabel('Name', { exact: true }).fill(name);
-  await page.getByLabel('Currency').selectOption('AUD');
+  await page.getByLabel('Currency').selectOption(currency);
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('row', { name })).toBeVisible();
 }
 
-async function upload(page: Page, account: string, fileName: string, csv: string): Promise<void> {
+async function upload(page: Page, account: string, fileName: string, csv: string, currency = 'AUD'): Promise<void> {
   await page.getByRole('link', { name: 'Imports' }).click();
   await page.getByRole('link', { name: 'Import a file' }).click();
-  await page.getByLabel('Account').selectOption(`${account} (AUD)`);
+  await page.getByLabel('Account').selectOption(`${account} (${currency})`);
   await page.getByLabel('CSV file from your bank').setInputFiles({ name: fileName, mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await page.getByRole('button', { name: 'Upload' }).click();
   await expect(page.getByRole('heading', { name: fileName })).toBeVisible();
@@ -92,6 +92,21 @@ test('imported transactions are listed, for one account or all of them', async (
   await expect(page.getByText('This account has no transactions yet.')).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('row', { name: 'SHOP 210' })).toBeVisible();
+});
+
+test('amounts in another currency are also shown in the base currency, if there is a rate', async ({ page, signIn, uniqueName }) => {
+  await signIn('admin');
+  for (const [currency, expected] of [['EUR', '≈ -$7.20 AUD'], ['VND', 'No exchange rate']] as const) {
+    const account = uniqueName(currency);
+    await addAccount(page, account, currency);
+    await upload(page, account, `${currency}.csv`, january, currency);
+    await page.getByRole('button', { name: 'Read the file' }).click();
+    await page.getByRole('button', { name: 'Import 3 transactions' }).click();
+    await expect(page.getByText('3 transactions imported')).toBeVisible();
+    await page.getByRole('link', { name: 'Accounts' }).click();
+    await page.getByRole('link', { name: account, exact: true }).click();
+    await expect(page.getByRole('row', { name: 'CAFE NEWTOWN' })).toContainText(expected);
+  }
 });
 
 test('a member can read the transactions', async ({ page, signIn }) => {

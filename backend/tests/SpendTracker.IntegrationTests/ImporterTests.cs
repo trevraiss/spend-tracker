@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text;
 using SpendTracker.Data;
 using SpendTracker.Data.Accounts;
+using SpendTracker.Data.ExchangeRates;
 using SpendTracker.Data.Importing;
 using SpendTracker.Domain.Importing;
 using SpendTracker.Importer;
@@ -243,7 +244,7 @@ public sealed class ImporterTests(MySqlServer server) : IClassFixture<MySqlServe
 
         public long AccountId => accountId;
 
-        public ImportRepository Imports { get; } = new(database);
+        public ImportRepository Imports { get; } = new(database, new BaseCurrency("AUD"));
 
         public InMemoryFiles Files { get; } = new();
 

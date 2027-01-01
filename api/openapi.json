@@ -1530,7 +1530,8 @@
           "date",
           "description",
           "amount",
-          "currency"
+          "currency",
+          "baseAmount"
         ],
         "type": "object",
         "properties": {
@@ -1555,14 +1556,22 @@
           },
           "currency": {
             "type": "string"
+          },
+          "baseAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         },
-        "description": "An imported transaction. Money out is negative, and the amount is in the account's currency."
+        "description": "An imported transaction. Money out is negative. The base amount is null if there's no exchange rate for it."
       },
       "TransactionPage": {
         "required": [
           "transactions",
-          "more"
+          "more",
+          "baseCurrency"
         ],
         "type": "object",
         "properties": {
@@ -1576,6 +1585,10 @@
           "more": {
             "type": "boolean",
             "description": "Whether older transactions follow."
+          },
+          "baseCurrency": {
+            "type": "string",
+            "description": "The currency of the base amounts."
           }
         }
       },

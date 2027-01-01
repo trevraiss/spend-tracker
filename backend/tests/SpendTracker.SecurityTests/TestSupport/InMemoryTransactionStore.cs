@@ -14,7 +14,8 @@ internal sealed class InMemoryTransactionStore : ITransactionStore
     {
         LastRequest = (isAdmin, accountId, after);
         return Task.FromResult(new TransactionPage(
-            [new Transaction(12, 1, new DateOnly(2026, 1, 31), "SALARY", 2000m, "AUD"), new Transaction(11, 1, new DateOnly(2026, 1, 30), "CAFE", -4.5m, "AUD")],
-            More: true));
+            [new Transaction(12, 1, new DateOnly(2026, 1, 31), "SALARY", 2000m, "AUD", 2000m), new Transaction(11, 1, new DateOnly(2026, 1, 30), "CAFE", -4.5m, "EUR", null)],
+            More: true,
+            "AUD"));
     }
 }

@@ -147,15 +147,15 @@ describe('SEC-2d: API Lambda invocation', () => {
   });
 
   it.each([
-    ['API', 'ApiFunction', 'apigateway.amazonaws.com', 'HttpApi'],
-    ['importer', 'ImporterFunction', 'events.amazonaws.com', 'ImporterFileArrived'],
-  ])('lets one AWS service invoke the %s, from one source', (_name, target, service, source) => {
+    ['API', 'ApiFunction', 'apigateway.amazonaws.com', /HttpApi/],
+    ['importer', 'ImporterFunction', 'events.amazonaws.com', /ImporterFileArrived|ImporterDailyRates/],
+  ])('lets one AWS service invoke the %s, from known sources', (_name, target, service, source) => {
     const permissions = Object.values(s.templates.app.findResources('AWS::Lambda::Permission')).map((p) => (p as Json)['Properties'] as Json);
     const entries = permissions.filter((p) => JSON.stringify(p['FunctionName']).includes(`"${target}`));
     expect(entries.length).toBeGreaterThan(0);
     for (const permission of entries) {
       expect(permission['Principal']).toBe(service);
-      expect(JSON.stringify(permission['SourceArn'])).toContain(source);
+      expect(JSON.stringify(permission['SourceArn'])).toMatch(source);
     }
     expect(permissions.every((p) => /"(ApiFunction|ImporterFunction)/.test(JSON.stringify(p['FunctionName'])))).toBe(true);
   });

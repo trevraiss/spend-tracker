@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import type { ApiSchemas } from '@spend-tracker/api-client';
-import { formatDate, formatMoney } from '@spend-tracker/domain';
+import { formatBaseAmount, formatDate, formatMoney } from '@spend-tracker/domain';
 import { useSearchParams } from 'react-router';
 import { Loading } from '../components/Loading';
 import { useAccounts, useTransactions } from '../queries';
@@ -41,7 +41,7 @@ export function TransactionsPage() {
 
 function TransactionList({ accounts, selected }: { accounts: Account[]; selected: Account | undefined }) {
   const pages = useTransactions(selected?.id);
-  const rows = pages.data?.pages.flatMap((p) => p.transactions) ?? [];
+  const rows = pages.data?.pages.flatMap((p) => p.transactions.map((t) => ({ ...t, inBase: formatBaseAmount(t, p.baseCurrency) }))) ?? [];
   return (
     <>
       {rows.length > 0 && (
@@ -62,7 +62,10 @@ function TransactionList({ accounts, selected }: { accounts: Account[]; selected
                     {t.description}
                     {!selected && <div className="muted">{accounts.find((a) => a.id === t.accountId)?.name}</div>}
                   </td>
-                  <td className="number nowrap">{formatMoney(t.amount, t.currency)}</td>
+                  <td className="number nowrap">
+                    {formatMoney(t.amount, t.currency)}
+                    {t.inBase && <div className="muted">{t.inBase}</div>}
+                  </td>
                 </tr>
               ))}
             </tbody>

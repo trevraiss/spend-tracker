@@ -33,6 +33,7 @@ const originSecretArn = 'arn:aws:secretsmanager:us-east-1:000000000000:secret:sm
 
 /** The API's own settings. The names must be exactly those the App stack gives the Lambda. */
 export const lambdaEnvironment: Readonly<Record<string, string>> = {
+  BaseCurrency: 'AUD',
   Database__Provider: 'DataApi',
   Database__ResourceArn: 'arn:aws:rds:us-east-1:000000000000:cluster:smoke-test',
   Database__SecretArn: 'arn:aws:secretsmanager:us-east-1:000000000000:secret:smoke-test',

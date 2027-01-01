@@ -16,7 +16,7 @@ Each ADR explains one significant decision: the context, what we decided, the al
 | 1 | Serverless over a VM | Not yet written (infra) |
 | 2 | Aurora MySQL Serverless v2 with auto-pause | Not yet written (infra) |
 | 3 | [RDS Data API over Lambda-in-VPC](0003-rds-data-api.md) | Proposed (pending spike S1) |
-| 4 | ECB reference rates for FX | Not yet written (M4) |
+| 4 | [ECB reference rates, converted through the euro and stored with each transaction](0004-ecb-reference-rates.md) | Accepted |
 | 5 | Step Functions import pipeline with native Bedrock integration | Replaced before it was built by [ADR-0024](0024-one-background-importer.md). The AI stage (M4) will reopen it |
 | 6 | [Bearer tokens in memory, not cookie sessions](0006-tokens-in-memory.md) | Accepted |
 | 7 | [C# on .NET 10 Native AOT, one Minimal API Lambda](0007-csharp-native-aot-minimal-api.md) | Accepted |

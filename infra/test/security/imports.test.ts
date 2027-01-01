@@ -56,12 +56,20 @@ describe('SEC-6: imports bucket', () => {
 
   it('starts the importer for files under imports/ in this bucket only', () => {
     expect(importsBucket(s)['NotificationConfiguration']).toEqual({ EventBridgeConfiguration: { EventBridgeEnabled: true } });
-    const rules = s.resources('AWS::Events::Rule').filter(([where]) => where.startsWith('app/'));
+    const rules = s.resources('AWS::Events::Rule').filter(([where, r]) => where.startsWith('app/') && 'EventPattern' in (r['Properties'] as Json));
     expect(rules).toHaveLength(1);
     const properties = rules[0]?.[1]['Properties'] as Json;
     expect(properties['EventPattern']).toMatchObject({ source: ['aws.s3'], 'detail-type': ['Object Created'], detail: { object: { key: [{ prefix: 'imports/' }] } } });
     expect(JSON.stringify(properties['EventPattern'])).toMatch(/"bucket":\{"name":\[\{"Ref":"Imports[0-9A-F]{8}"\}\]\}/);
     expect(JSON.stringify(properties['Targets'])).toContain('ImporterFunction');
+  });
+
+  it('fetches exchange rates on working days, with no other input', () => {
+    const rules = s.resources('AWS::Events::Rule').filter(([where, r]) => where.startsWith('app/') && 'ScheduleExpression' in (r['Properties'] as Json));
+    expect(rules).toHaveLength(1);
+    const properties = rules[0]?.[1]['Properties'] as Json;
+    expect(properties['ScheduleExpression']).toBe('cron(30 16 ? * MON-FRI *)');
+    expect(properties['Targets']).toEqual([expect.objectContaining({ Input: '{"refreshRates":true}' })]);
   });
 
   it('lets the API create data keys only through S3', () => {
