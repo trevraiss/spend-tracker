@@ -39,6 +39,7 @@ internal static class EndpointMappings
 
         AccountEndpoints.Map(api, admin);
         ImportEndpoints.Map(admin);
+        TransactionEndpoints.Map(api);
 
         return app;
     }

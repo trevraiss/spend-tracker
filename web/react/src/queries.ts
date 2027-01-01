@@ -102,3 +102,23 @@ export function usePossibleDuplicates(id: number) {
     gcTime: 0,
   });
 }
+
+/** Transactions, newest first and a page at a time, in one account or all of them. Not kept, as an import or an undo changes them. */
+export function useTransactions(accountId: number | undefined) {
+  const { api } = useServices();
+  return useInfiniteQuery({
+    queryKey: ['transactions', accountId ?? 'all'],
+    initialPageParam: {} as { afterDate?: string; afterId?: number },
+    queryFn: async ({ pageParam }) => {
+      const query = { ...(accountId === undefined ? {} : { accountId }), ...pageParam };
+      const { data } = await api.GET('/api/transactions', { params: { query } });
+      if (!data) throw new Error('Could not load the transactions');
+      return data;
+    },
+    getNextPageParam: ({ more, transactions }) => {
+      const last = transactions.at(-1);
+      return more && last ? { afterDate: last.date, afterId: last.id } : undefined;
+    },
+    gcTime: 0,
+  });
+}

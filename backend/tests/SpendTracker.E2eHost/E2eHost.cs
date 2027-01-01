@@ -6,6 +6,7 @@ using SpendTracker.Api.Importing;
 using SpendTracker.Data;
 using SpendTracker.Data.Accounts;
 using SpendTracker.Data.Importing;
+using SpendTracker.Data.Transactions;
 using SpendTracker.Data.Users;
 using SpendTracker.SecurityTests.TestSupport;
 
@@ -27,6 +28,7 @@ internal static class E2eHost
         builder.Services.Replace(ServiceDescriptor.Singleton<IAccountStore, InMemoryAccountStore>());
         builder.Services.AddSingleton<E2eImports>();
         builder.Services.Replace(ServiceDescriptor.Singleton<IImportStore>(static s => s.GetRequiredService<E2eImports>()));
+        builder.Services.Replace(ServiceDescriptor.Singleton<ITransactionStore>(static s => s.GetRequiredService<E2eImports>()));
         builder.Services.Replace(ServiceDescriptor.Singleton<IImportUploads>(static s => s.GetRequiredService<E2eImports>()));
         builder.Services.Replace(ServiceDescriptor.Singleton<IImporterStarter>(static s => s.GetRequiredService<E2eImports>()));
         builder.Services.AddSingleton<IStartupFilter, FakeApiGatewayAuthorizer>();

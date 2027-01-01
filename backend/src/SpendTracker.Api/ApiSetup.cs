@@ -12,6 +12,7 @@ using SpendTracker.Api.Security;
 using SpendTracker.Data;
 using SpendTracker.Data.Accounts;
 using SpendTracker.Data.Importing;
+using SpendTracker.Data.Transactions;
 using SpendTracker.Data.Users;
 
 namespace SpendTracker.Api;
@@ -51,6 +52,7 @@ internal static class ApiSetup
         services.AddSingleton<IUserDirectory, UserRepository>();
         services.AddSingleton<IAccountStore, AccountRepository>();
         services.AddSingleton<IImportStore, ImportRepository>();
+        services.AddSingleton<ITransactionStore, TransactionRepository>();
         services.AddSingleton<IImportUploads>(static sp =>
             new S3ImportUploads(new AmazonS3Client(), ImportUploadOptions.From(sp.GetRequiredService<IConfiguration>()), TimeProvider.System));
         services.AddSingleton<IImporterStarter>(static sp =>

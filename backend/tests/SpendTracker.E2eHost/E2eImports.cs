@@ -4,6 +4,7 @@ using System.Globalization;
 using SpendTracker.Api.Importing;
 using SpendTracker.Data.Accounts;
 using SpendTracker.Data.Importing;
+using SpendTracker.Data.Transactions;
 using SpendTracker.Domain.Importing;
 using SpendTracker.Importer;
 
@@ -13,7 +14,8 @@ namespace SpendTracker.E2eHost;
 /// The real importer on in-memory storage, so the browser suite can take a file from upload to undo. IntegrationTests
 /// covers the real stores on MySQL.
 /// </summary>
-internal sealed class E2eImports(IAccountStore accounts) : IImportStore, IImportReadStore, IUploadedFiles, IImportUploads, IImporterStarter
+internal sealed class E2eImports(IAccountStore accounts)
+    : IImportStore, IImportReadStore, ITransactionStore, IUploadedFiles, IImportUploads, IImporterStarter
 {
     public const string BucketPath = "/e2e-bucket";
 
@@ -137,6 +139,25 @@ internal sealed class E2eImports(IAccountStore accounts) : IImportStore, IImport
                             ? new DuplicateCandidate(d.Source.Date, d.Source.Description, d.Source.Amount)
                             : null)),
             ]);
+        }
+    }
+
+    public Task<TransactionPage> ListAsync(
+        long userId, bool isAdmin, long? accountId, TransactionPosition? after, CancellationToken cancellationToken = default)
+    {
+        lock (_lock)
+        {
+            Transaction[] found =
+            [
+                .. _batches.Where(b => b.Status == ImportStatus.Committed && (accountId is null || b.Account.Id == accountId))
+                    .SelectMany(static b => b.Transactions.Select(t => new Transaction(
+                        t.Id, b.Account.Id, t.Staged.Source.Date, t.Staged.Source.Description, t.Staged.Source.Amount, b.Account.Details.Currency)))
+                    .Where(t => after is not { } last || t.Date < last.Date || (t.Date == last.Date && t.Id < last.Id))
+                    .OrderByDescending(static t => t.Date).ThenByDescending(static t => t.Id)
+                    .Take(TransactionRepository.PageSize + 1),
+            ];
+            return Task.FromResult(new TransactionPage(
+                [.. found.Take(TransactionRepository.PageSize)], found.Length > TransactionRepository.PageSize));
         }
     }
 

@@ -18,6 +18,7 @@ export function NavBar() {
         <NavLink to="/" end>
           Home
         </NavLink>
+        <NavLink to="/transactions">Transactions</NavLink>
         <NavLink to="/accounts">Accounts</NavLink>
         <AdminLinks />
       </nav>
