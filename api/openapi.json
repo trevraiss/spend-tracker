@@ -388,6 +388,34 @@
         ]
       }
     },
+    "/api/admin/import-formats": {
+      "get": {
+        "tags": [
+          "Admin"
+        ],
+        "operationId": "listImportFormats",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccountImportFormat"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cognito": [ ]
+          }
+        ]
+      }
+    },
     "/api/admin/imports/{id}": {
       "get": {
         "tags": [
@@ -697,6 +725,23 @@
           }
         },
         "description": "AGPL §13: every deployment tells its users where the corresponding source is."
+      },
+      "AccountImportFormat": {
+        "required": [
+          "accountId",
+          "format"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "format": {
+            "$ref": "#/components/schemas/ImportFormatDocument"
+          }
+        },
+        "description": "The format that last worked for an account."
       },
       "AccountResponse": {
         "required": [

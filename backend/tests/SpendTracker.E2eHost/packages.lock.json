@@ -84,6 +84,17 @@
           "CsvHelper": "[34.1.0, )"
         }
       },
+      "spendtracker.importer": {
+        "type": "Project",
+        "dependencies": {
+          "AWSSDK.S3": "[4.1.4.3, )",
+          "Amazon.Lambda.Core": "[3.4.0, )",
+          "Amazon.Lambda.RuntimeSupport": "[2.3.3, )",
+          "Amazon.Lambda.Serialization.SystemTextJson": "[3.0.1, )",
+          "SpendTracker.Data": "[1.0.0, )",
+          "SpendTracker.Domain": "[1.0.0, )"
+        }
+      },
       "Amazon.Lambda.AspNetCoreServer.Hosting": {
         "type": "CentralTransitive",
         "requested": "[2.2.1, )",

@@ -57,6 +57,7 @@ public sealed class ImporterTests(MySqlServer server) : IClassFixture<MySqlServe
             (rows[2].GetDate("posted_date"), rows[2].GetString("description_norm"), rows[2].GetDecimal("amount"), rows[2].GetString("currency"),
                 rows[2].GetDecimal("balance"), rows[2].GetString("state")));
         Assert.NotNull(await t.AccountFormatAsync());
+        Assert.Equal(format.DateFormat, Assert.Single(await t.Imports.ListFormatsAsync(Token), f => f.AccountId == t.AccountId).Format.DateFormat);
         Assert.Null((await t.FindAsync(id)).Detected);
         Assert.Equal(["import.start", "import.format", "import.commit"], await t.AuditAsync(id));
 

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { apiCsp, appCsp, permissionsPolicy } from '../../../infra/src/web/headers.ts';
 import { routerFunctionCode } from '../../../infra/src/web/router.ts';
-import { apiPort, cognito, sessionTimeoutMinutes, sitePort } from './environment.ts';
+import { apiPort, cognito, importsOrigin, sessionTimeoutMinutes, sitePort } from './environment.ts';
 
 const originSecret = process.env['E2E_ORIGIN_SECRET'];
 if (!originSecret) throw new Error('E2E_ORIGIN_SECRET is required');
@@ -24,9 +24,6 @@ const runtimeConfig = JSON.stringify({
   auth: { authority: `${cognito.idp}/pool`, clientId: cognito.clientId, logoutUrl: `${cognito.domain}/logout` },
   sessionTimeoutMinutes,
 });
-
-/** Stands in for the imports bucket. No test uploads a file yet. */
-const importsOrigin = 'https://imports.example.test';
 
 const contentTypes: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

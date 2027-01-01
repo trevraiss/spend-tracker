@@ -12,7 +12,7 @@ using SpendTracker.SecurityTests.TestSupport;
 namespace SpendTracker.E2eHost;
 
 /// <summary>
-/// Runs the real API for the browser suite. Only the stores and API Gateway's part are substitutes; web/e2e/src/server.ts
+/// Runs the real API and importer for the browser suite. Only the stores, S3 and API Gateway's part are substitutes; web/e2e/src/server.ts
 /// supplies the origin secret and the caller. IntegrationTests covers the real stores on MySQL.
 /// </summary>
 internal static class E2eHost
@@ -25,12 +25,16 @@ internal static class E2eHost
         builder.Services.RemoveAll<ISqlExecutor>();
         builder.Services.Replace(ServiceDescriptor.Singleton(TestUsers.Directory));
         builder.Services.Replace(ServiceDescriptor.Singleton<IAccountStore, InMemoryAccountStore>());
-        builder.Services.Replace(ServiceDescriptor.Singleton<IImportStore, InMemoryImportStore>());
-        builder.Services.Replace(ServiceDescriptor.Singleton<IImportUploads, FakeImportUploads>());
-        builder.Services.Replace(ServiceDescriptor.Singleton<IImporterStarter, FakeImporterStarter>());
+        builder.Services.AddSingleton<E2eImports>();
+        builder.Services.Replace(ServiceDescriptor.Singleton<IImportStore>(static s => s.GetRequiredService<E2eImports>()));
+        builder.Services.Replace(ServiceDescriptor.Singleton<IImportUploads>(static s => s.GetRequiredService<E2eImports>()));
+        builder.Services.Replace(ServiceDescriptor.Singleton<IImporterStarter>(static s => s.GetRequiredService<E2eImports>()));
         builder.Services.AddSingleton<IStartupFilter, FakeApiGatewayAuthorizer>();
 
         var app = builder.Build();
+        // The pretend bucket. Browsers post straight to it, so it comes before the API's origin check.
+        app.Map(E2eImports.BucketPath, static bucket => bucket.Run(static context =>
+            context.RequestServices.GetRequiredService<E2eImports>().ReceiveUploadAsync(context)));
         app.UseSpendTrackerApi();
         return app.RunAsync();
     }

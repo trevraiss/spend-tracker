@@ -15,6 +15,10 @@ internal sealed class InMemoryImportStore(IAccountStore accounts) : IImportStore
     public const long MissingId = 404;
     public const long WrongStatusId = 409;
 
+    private static readonly ImportFormatDocument SampleFormat = new(
+        "utf-8", ",", "\"", 0, HasHeader: true, "d/M/yyyy", ".", null,
+        new ImportColumnsDocument(0, [1], new ImportAmountDocument(ImportAmountMode.SignedAmount, 2, false, null, null, null, null, null), null, 3, null));
+
     private long _lastId;
 
     /// <summary>Set when the importer couldn't be started.</summary>
@@ -36,15 +40,16 @@ internal sealed class InMemoryImportStore(IAccountStore accounts) : IImportStore
 
     public Task<ImportDetails?> FindAsync(long id, CancellationToken cancellationToken = default)
     {
-        var format = new ImportFormatDocument(
-            "utf-8", ",", "\"", 0, HasHeader: true, "d/M/yyyy", ".", null,
-            new ImportColumnsDocument(0, [1], new ImportAmountDocument(ImportAmountMode.SignedAmount, 2, false, null, null, null, null, null), null, 3, null));
+        var format = SampleFormat;
         return Task.FromResult(id == MissingId
             ? null
             : new ImportDetails(
                 Sample(id), Error: null, [new ImportProblem(7, "The date isn't in the chosen format.")], format,
                 new DetectedFormatDocument("utf-8", ",", 0, ["Date", "Description", "Amount", "Balance"], [["31/01/2026", "CAFE", "-4.50", "95.50"]], format, false)));
     }
+
+    public Task<IReadOnlyList<AccountImportFormat>> ListFormatsAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<AccountImportFormat>>([new AccountImportFormat(1, SampleFormat)]);
 
     public Task<IReadOnlyList<ImportedTransaction>> ListTransactionsAsync(
         long id, bool possibleDuplicatesOnly, long afterId, CancellationToken cancellationToken = default)

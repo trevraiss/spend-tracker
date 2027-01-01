@@ -80,6 +80,20 @@ tr { border-bottom: 1px solid var(--st-color-border); }
 }
 .field [aria-invalid="true"] { border-color: var(--st-color-danger); }
 
+h2 { font-size: var(--st-font-size-lg); margin: var(--st-space-4) 0 var(--st-space-2); }
+.card a:not(.button) { color: var(--st-color-primary); }
+button.danger { background: var(--st-color-danger); color: var(--st-color-surface); border-color: var(--st-color-danger); }
+section + .actions { margin-top: var(--st-space-3); }
+.notice { padding: var(--st-space-2) var(--st-space-3); border: 1px solid var(--st-color-primary); border-radius: var(--st-radius); }
+.plain { list-style: none; padding: 0; }
+.nowrap { white-space: nowrap; }
+.sample { font-size: var(--st-font-size-sm); }
+.sample caption { text-align: left; color: var(--st-color-text-muted); }
+.sample td { white-space: nowrap; }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0 var(--st-space-3); margin-top: var(--st-space-3); }
+fieldset { display: flex; flex-wrap: wrap; gap: var(--st-space-2) var(--st-space-3); border: 1px solid var(--st-color-border); border-radius: var(--st-radius); }
+fieldset > span { flex-basis: 100%; }
+
 .footer {
   display: block;
   padding: var(--st-space-3) var(--st-space-4);

@@ -3,7 +3,7 @@
 import { defineConfig } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { apiPort, siteOrigin } from './src/environment.ts';
+import { apiPort, importsOrigin, siteOrigin } from './src/environment.ts';
 
 const ci = Boolean(process.env['CI']);
 const originSecret = randomBytes(32).toString('hex');
@@ -31,7 +31,7 @@ export default defineConfig({
     {
       command: 'dotnet run -c Release --project backend/tests/SpendTracker.E2eHost',
       cwd: fileURLToPath(new URL('../../', import.meta.url)),
-      env: { ASPNETCORE_URLS: `http://127.0.0.1:${String(apiPort)}`, OriginVerify__Secret: originSecret, Logging__LogLevel__Default: 'Warning' },
+      env: { ASPNETCORE_URLS: importsOrigin, OriginVerify__Secret: originSecret, Logging__LogLevel__Default: 'Warning' },
       // Answers 403 without the origin secret, which counts as started.
       url: `http://127.0.0.1:${String(apiPort)}/api/health`,
       timeout: 180_000,

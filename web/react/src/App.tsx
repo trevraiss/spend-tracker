@@ -10,6 +10,9 @@ import { AccountFormPage } from './pages/AccountFormPage';
 import { AccountsPage } from './pages/AccountsPage';
 import { AuthCallbackPage } from './pages/AuthCallbackPage';
 import { HomePage } from './pages/HomePage';
+import { ImportPage } from './pages/ImportPage';
+import { ImportsPage } from './pages/ImportsPage';
+import { NewImportPage } from './pages/NewImportPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SignInPage } from './pages/SignInPage';
 import { ServicesContext, type AppServices } from './services';
@@ -39,6 +42,9 @@ export const routes = [
           { path: '/accounts', element: <AccountsPage /> },
           { path: '/accounts/new', element: <AccountFormPage /> },
           { path: '/accounts/:id/edit', element: <AccountFormPage /> },
+          { path: '/imports', element: <ImportsPage /> },
+          { path: '/imports/new', element: <NewImportPage /> },
+          { path: '/imports/:id', element: <ImportPage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

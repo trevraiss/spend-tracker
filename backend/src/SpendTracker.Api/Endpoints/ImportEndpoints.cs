@@ -45,6 +45,7 @@ internal static class ImportEndpoints
     {
         admin.MapGet("/imports", List).WithName("listImports");
         admin.MapPost("/imports", Start).WithName("startImport");
+        admin.MapGet("/import-formats", ListFormats).WithName("listImportFormats");
         admin.MapGet("/imports/{id:long}", Find).WithName("getImport");
         admin.MapGet("/imports/{id:long}/transactions", ListTransactions).WithName("listImportTransactions");
         admin.MapPut("/imports/{id:long}/format", ChooseFormat).WithName("chooseImportFormat");
@@ -58,6 +59,9 @@ internal static class ImportEndpoints
         var all = await imports.ListAsync(cancellationToken).ConfigureAwait(false);
         return TypedResults.Ok(all.Select(static i => new ImportSummary(i.Id, i.AccountId, i.FileName, i.Status, i.CreatedAt, i.Counts)).ToArray());
     }
+
+    private static async Task<Ok<AccountImportFormat[]>> ListFormats([FromServices] IImportStore imports, CancellationToken cancellationToken) =>
+        TypedResults.Ok((await imports.ListFormatsAsync(cancellationToken).ConfigureAwait(false)).ToArray());
 
     private static async Task<Results<Ok<ImportResponse>, NotFound>> Find(
         long id, [FromServices] IImportStore imports, CancellationToken cancellationToken)

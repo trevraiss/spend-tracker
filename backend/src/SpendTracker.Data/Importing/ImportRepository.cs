@@ -49,6 +49,9 @@ public interface IImportStore
     /// <returns>The import, or null if it doesn't exist.</returns>
     Task<ImportDetails?> FindAsync(long id, CancellationToken cancellationToken = default);
 
+    /// <summary>Every format an account remembers, in account name order, so one can be used for another account (FR-3.3).</summary>
+    Task<IReadOnlyList<AccountImportFormat>> ListFormatsAsync(CancellationToken cancellationToken = default);
+
     /// <summary>One page of an import's transactions, in file order. Ask for the next with the last ID of this one.</summary>
     Task<IReadOnlyList<ImportedTransaction>> ListTransactionsAsync(
         long id, bool possibleDuplicatesOnly, long afterId, CancellationToken cancellationToken = default);
@@ -152,6 +155,17 @@ public sealed class ImportRepository(ISqlDatabase database) : IImportStore
             report?.Problems ?? [],
             row.GetStringOrNull("format") is { } format ? JsonSerializer.Deserialize(format, ImportJsonContext.Default.ImportFormatDocument) : null,
             row.GetStringOrNull("detected") is { } detected ? JsonSerializer.Deserialize(detected, ImportJsonContext.Default.DetectedFormatDocument) : null);
+    }
+
+    public async Task<IReadOnlyList<AccountImportFormat>> ListFormatsAsync(CancellationToken cancellationToken = default)
+    {
+        var rows = await database.QueryAsync(
+            Sql.Of($"SELECT id, import_format FROM accounts WHERE import_format IS NOT NULL ORDER BY name"), cancellationToken).ConfigureAwait(false);
+        return
+        [
+            .. rows.Select(static r => new AccountImportFormat(
+                r.GetInt64("id"), JsonSerializer.Deserialize(r.GetString("import_format"), ImportJsonContext.Default.ImportFormatDocument)!)),
+        ];
     }
 
     public async Task<IReadOnlyList<ImportedTransaction>> ListTransactionsAsync(
