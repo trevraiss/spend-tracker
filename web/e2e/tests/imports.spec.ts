@@ -6,7 +6,7 @@ import { expect, test } from './fixtures.ts';
 async function addAccount(page: Page, name: string): Promise<void> {
   await page.getByRole('link', { name: 'Accounts' }).click();
   await page.getByRole('link', { name: 'Add account' }).click();
-  await page.getByLabel('Name').fill(name);
+  await page.getByLabel('Name', { exact: true }).fill(name);
   await page.getByLabel('Currency').selectOption('AUD');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('row', { name })).toBeVisible();
