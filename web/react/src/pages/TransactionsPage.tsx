@@ -3,6 +3,7 @@
 import type { ApiSchemas } from '@spend-tracker/api-client';
 import { formatDate, formatMoney } from '@spend-tracker/domain';
 import { useSearchParams } from 'react-router';
+import { Loading } from '../components/Loading';
 import { useAccounts, useTransactions } from '../queries';
 
 type Account = ApiSchemas['AccountResponse'];
@@ -16,7 +17,7 @@ export function TransactionsPage() {
   return (
     <section className="card">
       <h1>Transactions</h1>
-      {accounts.isPending && <p>Loading…</p>}
+      {accounts.isPending && <Loading />}
       {accounts.isError && <p role="alert" className="error">We couldn't load the accounts.</p>}
       {accounts.isSuccess && (
         <>
@@ -68,7 +69,7 @@ function TransactionList({ accounts, selected }: { accounts: Account[]; selected
           </table>
         </div>
       )}
-      {pages.isPending && <p>Loading…</p>}
+      {pages.isPending && <Loading />}
       {pages.isError && <p role="alert" className="error">We couldn't load the transactions. Please try again.</p>}
       {pages.isSuccess && rows.length === 0 && <p>{selected ? 'This account has no transactions yet.' : 'No transactions yet.'}</p>}
       {(pages.hasNextPage || (pages.isError && rows.length === 0)) && (

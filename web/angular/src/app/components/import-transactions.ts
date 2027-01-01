@@ -4,6 +4,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal, ty
 import type { ApiSchemas } from '@spend-tracker/api-client';
 import { count, formatDate, formatMoney, importSummary } from '@spend-tracker/domain';
 import { AppRuntime } from '../core/app-runtime';
+import { Loading } from './loading';
 
 /** What was found in the file, and the rows that couldn't be read. */
 @Component({
@@ -39,6 +40,7 @@ export class ImportFindings {
 /** An import's transactions, a page at a time. */
 @Component({
   selector: 'st-import-transactions',
+  imports: [Loading],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (total() > 0) {
@@ -75,7 +77,7 @@ export class ImportFindings {
             </div>
           }
         } @else if (loading()) {
-          <p>Loading…</p>
+          <st-loading />
         }
       </section>
     }

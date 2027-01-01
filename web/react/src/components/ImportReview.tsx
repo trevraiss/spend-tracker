@@ -5,6 +5,7 @@ import { count, formatDate, formatMoney } from '@spend-tracker/domain';
 import { useState, type ReactNode } from 'react';
 import { usePossibleDuplicates } from '../queries';
 import { ImportFindings, ImportTransactions } from './ImportTransactions';
+import { Loading } from './Loading';
 
 interface ImportReviewProps {
   item: ApiSchemas['ImportResponse'];
@@ -30,7 +31,7 @@ export function ImportReview({ item, counts, currency, busy, onCommit, children 
         <section aria-labelledby="duplicates-heading">
           <h2 id="duplicates-heading">Possible duplicates</h2>
           <p>These look like transactions the account already has. Tick any that you don't want to import.</p>
-          {duplicates.isPending && <p>Loading…</p>}
+          {duplicates.isPending && <Loading />}
           {duplicates.isError && <p role="alert" className="error">We couldn't load the possible duplicates.</p>}
           {duplicates.data && (
             <>

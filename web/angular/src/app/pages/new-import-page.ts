@@ -5,18 +5,19 @@ import { Router, RouterLink } from '@angular/router';
 import { uploadFile } from '@spend-tracker/api-client';
 import { importFileProblem, problemMessages } from '@spend-tracker/domain';
 import { AdminOnly } from '../components/admin-only';
+import { Loading } from '../components/loading';
 import { accountsResource } from '../core/accounts';
 import { AppRuntime } from '../core/app-runtime';
 
 @Component({
   selector: 'st-new-import',
-  imports: [RouterLink],
+  imports: [Loading, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (accounts.error()) {
       <p role="alert" class="error">We couldn't load the accounts.</p>
     } @else if (!accounts.hasValue()) {
-      <p>Loading…</p>
+      <st-loading />
     } @else if (open().length === 0) {
       <p>Every import belongs to an account. <a routerLink="/accounts/new">Add an account</a> first.</p>
     } @else {

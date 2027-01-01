@@ -13,6 +13,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode, type SubmitEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { Loading } from '../components/Loading';
 import { accountsKey, useAccounts, useMe } from '../queries';
 import { useServices } from '../services';
 
@@ -26,7 +27,7 @@ export function AccountFormPage() {
   const account = accounts.data?.find((a) => String(a.id) === id);
 
   let content: ReactNode;
-  if (me.isPending || accounts.isPending) content = <p>Loading…</p>;
+  if (me.isPending || accounts.isPending) content = <Loading />;
   else if (me.isError || accounts.isError) content = <p role="alert" className="error">We couldn't load this page.</p>;
   else if (me.data.role !== 'admin') content = <p>Only an admin can change accounts.</p>;
   else if (id === undefined) content = <AccountForm initial={emptyAccountForm} />;
