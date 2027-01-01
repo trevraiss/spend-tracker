@@ -45,3 +45,6 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   client.use(auth);
   return client;
 }
+
+export * from './uploads';
+export * from './imports';

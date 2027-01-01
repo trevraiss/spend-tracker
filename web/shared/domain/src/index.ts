@@ -29,5 +29,11 @@ export function formatDate(date: string, locale = 'en-AU'): string {
   return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
 }
 
+/** Formats a UTC timestamp in the reader's own time zone, e.g. "31 Jan 2026, 2:05 pm". */
+export function formatDateTime(timestamp: string, locale = 'en-AU'): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(timestamp));
+}
+
 export * from './accounts';
 export * from './currencies';
+export * from './imports';

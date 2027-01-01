@@ -8,6 +8,7 @@ POST /api/admin/accounts/{id:long}/archive
 POST /api/admin/accounts/{id:long}/restore
 POST /api/admin/imports
 GET /api/admin/imports
+GET /api/admin/import-formats
 GET /api/admin/imports/{id:long}
 GET /api/admin/imports/{id:long}/transactions
 PUT /api/admin/imports/{id:long}/format

@@ -60,6 +60,9 @@ public sealed record Import(long Id, long AccountId, string FileName, ImportStat
 public sealed record ImportDetails(
     Import Import, string? Error, IReadOnlyList<ImportProblem> Problems, ImportFormatDocument? Format, DetectedFormatDocument? Detected);
 
+/// <summary>The format that last worked for an account.</summary>
+public sealed record AccountImportFormat(long AccountId, ImportFormatDocument Format);
+
 /// <summary>A transaction that the account already has.</summary>
 public sealed record DuplicateCandidate(DateOnly Date, string Description, decimal Amount);
 

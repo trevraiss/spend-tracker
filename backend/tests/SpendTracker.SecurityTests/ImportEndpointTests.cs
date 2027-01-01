@@ -55,6 +55,16 @@ public sealed class ImportEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Formats_AreListedByAccount()
+    {
+        using var client = _factory.CreateApiClient(TestUsers.AdminSubject);
+        var formats = JsonNode.Parse(await client.GetStringAsync(new Uri("/api/admin/import-formats", UriKind.Relative), Token))!;
+
+        Assert.Equal(1, (long?)formats[0]!["accountId"]);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(ValidFormat), formats[0]!["format"]));
+    }
+
+    [Fact]
     public async Task ChoosingAFormat_StartsTheImporter()
     {
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, "/3/format", ValidFormat)).Status);

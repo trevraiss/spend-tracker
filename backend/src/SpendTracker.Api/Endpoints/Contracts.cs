@@ -43,6 +43,7 @@ internal static class AboutResponseFactory
 [JsonSerializable(typeof(StartImportResponse))]
 [JsonSerializable(typeof(ImportSummary[]))]
 [JsonSerializable(typeof(ImportResponse))]
+[JsonSerializable(typeof(AccountImportFormat[]))]
 [JsonSerializable(typeof(ImportedTransaction[]))]
 [JsonSerializable(typeof(ImportFormatDocument))]
 [JsonSerializable(typeof(CommitImportRequest))]
